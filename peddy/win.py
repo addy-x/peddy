@@ -1,0 +1,123 @@
+"""The Windows calls: where the screen and the taskbar are, and a window that is drawn with soft edges."""
+from __future__ import annotations
+
+import ctypes
+import tkinter as tk
+from ctypes import wintypes
+
+from PIL import Image
+
+
+class _MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+
+def screen_area(x: int, y: int, taskbar: bool = True) -> tuple[int, int, int, int]:
+    """(left, top, right, bottom) of the monitor nearest to (x, y), with or without its taskbar."""
+    u = ctypes.windll.user32
+    u.MonitorFromPoint.restype = wintypes.HMONITOR
+    u.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+    mon = u.MonitorFromPoint(wintypes.POINT(int(x), int(y)), 2)  # MONITOR_DEFAULTTONEAREST
+    info = _MONITORINFO()
+    info.cbSize = ctypes.sizeof(info)
+    if not mon or not u.GetMonitorInfoW(mon, ctypes.byref(info)):
+        raise ctypes.WinError()
+    r = info.rcMonitor if taskbar else info.rcWork
+    return r.left, r.top, r.right, r.bottom
+
+
+def clamp(x: int, y: int, w: int, h: int, area: tuple[int, int, int, int]) -> tuple[int, int]:
+    left, top, right, bottom = area
+    return max(left, min(x, right - w)), max(top, min(y, bottom - h))
+
+
+def keep_above_taskbar(hwnd: int) -> bool:
+    """Clicking the taskbar raises it over the pet. If one is above `hwnd`, put `hwnd` right on top
+    of it, and no higher, so menus and other windows above the taskbar still cover the pet."""
+    u = ctypes.windll.user32
+    u.GetWindow.restype = wintypes.HWND
+    u.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+    u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
+    name = ctypes.create_unicode_buffer(64)
+    above, found = u.GetWindow(hwnd, 3), None  # GW_HWNDPREV
+    for _ in range(500):  # the order can change while walking it
+        if not above:
+            break
+        u.GetClassNameW(wintypes.HWND(above), name, 64)
+        if name.value in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+            found = above
+        above = u.GetWindow(above, 3)
+    if not found:
+        return False
+    after = u.GetWindow(found, 3) or -1    # HWND_TOPMOST when the taskbar is the very top
+    u.SetWindowPos(hwnd, after, 0, 0, 0, 0, 0x1 | 0x2 | 0x10)  # NOSIZE, NOMOVE, NOACTIVATE
+    return True
+
+
+class _BLEND(ctypes.Structure):
+    _fields_ = [("op", ctypes.c_ubyte), ("flags", ctypes.c_ubyte), ("alpha", ctypes.c_ubyte), ("format", ctypes.c_ubyte)]
+
+
+class _BITMAPINFO(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("width", wintypes.LONG), ("height", wintypes.LONG),
+                ("planes", wintypes.WORD), ("bits", wintypes.WORD), ("compression", wintypes.DWORD),
+                ("image", wintypes.DWORD), ("xppm", wintypes.LONG), ("yppm", wintypes.LONG),
+                ("used", wintypes.DWORD), ("important", wintypes.DWORD), ("colours", wintypes.DWORD * 3)]
+
+
+def _win32():
+    """user32 and gdi32 of our own, so the types set here do not touch the ones above."""
+    u, g = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("gdi32", use_last_error=True)
+    H, P = wintypes.HANDLE, ctypes.c_void_p
+    for fn, res, args in (
+            (u.GetDC, H, [H]), (u.ReleaseDC, ctypes.c_int, [H, H]),
+            (u.UpdateLayeredWindow, wintypes.BOOL, [H, H, P, P, H, P, wintypes.DWORD, P, wintypes.DWORD]),
+            (u.GetWindowLongW, wintypes.LONG, [H, ctypes.c_int]),
+            (u.SetWindowLongW, wintypes.LONG, [H, ctypes.c_int, wintypes.LONG]),
+            (u.FindWindowW, H, [wintypes.LPCWSTR, wintypes.LPCWSTR]), (u.GetForegroundWindow, H, []),
+            (u.GetWindowRect, wintypes.BOOL, [H, P]), (u.GetClassNameW, ctypes.c_int, [H, wintypes.LPWSTR, ctypes.c_int]),
+            (g.CreateCompatibleDC, H, [H]), (g.DeleteDC, wintypes.BOOL, [H]),
+            (g.CreateDIBSection, H, [H, P, wintypes.UINT, P, H, wintypes.DWORD]),
+            (g.SelectObject, H, [H, H]), (g.DeleteObject, wintypes.BOOL, [H])):
+        fn.restype, fn.argtypes = res, args
+    return u, g
+
+
+class Sprite:
+    """Draws pictures with soft edges into a Tk window. See-through pixels let clicks pass."""
+
+    def __init__(self, top: tk.Toplevel, width: int, height: int) -> None:
+        self.u, self.g = _win32()
+        self.w, self.h = width, height
+        self.hwnd = int(top.wm_frame(), 16)
+        style = self.u.GetWindowLongW(self.hwnd, -20) & ~0x80000
+        self.u.SetWindowLongW(self.hwnd, -20, style)  # layered off and on again: it may have been set up another way
+        # LAYERED, NOACTIVATE (a click leaves the keyboard with the app you are in), TOOLWINDOW (not in Alt+Tab)
+        self.u.SetWindowLongW(self.hwnd, -20, style | 0x80000 | 0x8000000 | 0x80)
+        self.dc = self.g.CreateCompatibleDC(None)
+        info = _BITMAPINFO(size=40, width=width, height=-height, planes=1, bits=32)
+        self.bits = ctypes.c_void_p()
+        self.bitmap = self.g.CreateDIBSection(None, ctypes.byref(info), 0, ctypes.byref(self.bits), None, 0)
+        if not self.dc or not self.bitmap:
+            raise ctypes.WinError(ctypes.get_last_error())
+        self.before = self.g.SelectObject(self.dc, self.bitmap)
+
+    def show(self, x: int, y: int, pixels: bytes, seen: bool = True) -> None:
+        ctypes.memmove(self.bits, pixels, self.w * self.h * 4)
+        blend = _BLEND(0, 0, 255 if seen else 0, 1)
+        if not self.u.UpdateLayeredWindow(
+                self.hwnd, None, ctypes.byref(wintypes.POINT(x, y)), ctypes.byref(wintypes.SIZE(self.w, self.h)),
+                self.dc, ctypes.byref(wintypes.POINT(0, 0)), 0, ctypes.byref(blend), 2):  # ULW_ALPHA
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def close(self) -> None:
+        self.g.SelectObject(self.dc, self.before)
+        self.g.DeleteObject(self.bitmap)
+        self.g.DeleteDC(self.dc)
+
+
+def pixels(img: Image.Image) -> bytes:
+    """What UpdateLayeredWindow takes: blue, green, red, alpha, with the colours multiplied by alpha."""
+    r, g, b, a = img.convert("RGBa").split()
+    return Image.merge("RGBA", (b, g, r, a)).tobytes()
