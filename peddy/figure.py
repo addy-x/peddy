@@ -18,6 +18,9 @@ ROUND = 8                     # the first drawings: one round of running or flyi
 SLEEP, HELD, TRICK = (8, 9), 10, 11
 STAND = {"콩콩이": 1, "링달팽이": 1, "네모등딱지": 1}   # the drawing with its feet on the ground
 BEATS = {"꼬마가오리": 1.1, "빙글씨앗": 2.4, "솜나방": 3.0}   # rounds a second of the wings
+# how wide a pet is from the front, of its width from the side; the round ones hardly change
+THICK = {"빙글씨앗": 0.94, "솜나방": 0.88, "콩콩이": 0.88, "꼬마가오리": 0.8}
+MELT = 0.3                   # while it turns, below this both sides show through each other
 DOT = 2                       # how large a dot is, at 100 % scaling
 # picked colour -> hue in degrees that the pet's main colour gets
 COLOURS = {"빨강": 2, "주황": 26, "노랑": 46, "초록": 130, "하늘": 190, "파랑": 218, "보라": 270, "분홍": 332}
@@ -55,6 +58,15 @@ def dotted(img: Image.Image, dot: int) -> Image.Image:
     return out
 
 
+def melted(img: Image.Image, share: float) -> Image.Image:
+    """The drawing with this share of its mirror image in it, solid wherever one of the two is: at a half it is the same
+    on both sides, like a pet seen from the front, so it can go on as its mirror image without a jump."""
+    other = img.transpose(Image.FLIP_LEFT_RIGHT)
+    out = Image.blend(img.convert("RGBa"), other.convert("RGBa"), share).convert("RGBA")
+    out.putalpha(out.getchannel("A").point(lambda v: min(255, round(v * 1.9))))
+    return out
+
+
 class Figure:
     """`width` and `height` are of the pet as it stands."""
 
@@ -75,7 +87,7 @@ class Figure:
         main = main_hue(cells[0])
         size = max(1, round(cells[0].width * scale)), max(1, round(cells[0].height * scale))
         self.cells = [recolour(c, hue, main).resize(size, Image.LANCZOS) for c in cells]
-        self.dot = dot
+        self.dot, self.thick = dot, THICK.get(pet.name, 0.62)
         self.beat, self.stand = BEATS.get(pet.name, 2), STAND.get(pet.name, 0) if self.framed else 0
         # of a square in which the pet fits however it is turned
         self.side = 2 * math.ceil(math.hypot(size[0], size[1] if self.framed else self.height) * 0.56) + 2
@@ -92,12 +104,15 @@ class Figure:
     def picture(self, look: str = "move", phase: float = 0, face: float = 1, lean: int = 0, high: float = 1) -> Image.Image:
         """The square, with the middle of the standing pet in its middle. `high` squeezes it down to its feet."""
         img = self.drawing(look, phase)
-        wide = max(0.12, abs(face)) * (1 + (1 - high) * 0.5)
+        side = abs(face)
+        wide = (self.thick + (1 - self.thick) * math.sin(side * math.pi / 2)) * (1 + (1 - high) * 0.5)
         if wide != 1 or high != 1:
             img = img.resize((max(1, round(img.width * wide)), max(1, round(img.height * high))), Image.LANCZOS)
         n = self.side
         out = Image.new("RGBA", (n, n))
         out.paste(img, (round((n - img.width) / 2), round((n + self.height) / 2 + self.below * high - img.height)))
+        if side < MELT:
+            out = melted(out, 0.5 - side / MELT / 2)
         if lean:
             out = out.rotate(lean, Image.BICUBIC)
         if face < 0:

@@ -62,3 +62,13 @@ def test_a_picture_of_your_own_is_drawn_as_a_whole(tmp_path):
     f = figure.Figure(art.catalog((tmp_path,))["말"], 56, 36)
     assert (f.width, f.height) == (48, 36)
     assert f.picture("move", 0).tobytes() == f.picture("sleep", 0.5).tobytes()
+
+
+@pytest.mark.parametrize("name", list(TRICKS))
+def test_turning_round_keeps_its_body_and_has_no_jump(name):
+    f = figure.Figure(PETS[name], 60, 42)
+    wide = lambda face: (lambda b: b[2] - b[0])(f.picture("stand", 0, face).getbbox())
+    assert min(wide(k / 10) for k in range(-10, 11)) > 0.5 * wide(1)      # never thin like paper
+    front = f.picture("stand", 0, 0)
+    mirrored = front.transpose(Image.FLIP_LEFT_RIGHT)
+    assert max(b for _, b in ImageChops.difference(front, mirrored).getextrema()) <= 3   # the same on both sides

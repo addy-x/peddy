@@ -150,7 +150,7 @@ class PetWindow:
         n = lambda v, steps: round(v * steps) % steps / steps
         asleep = pose.look == "sleep"
         phase = n(pose.phase, 16) if asleep else int(pose.phase * ROUND) % ROUND / ROUND
-        face = round(pose.face * 5) / 5 or 0.1
+        face = round(pose.face * 10) / 10
         high = round(pose.high * 40) / 40
         key = (pose.look, phase, face, pose.lean, high)
         if key not in self.frames:

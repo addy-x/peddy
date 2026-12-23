@@ -9,7 +9,7 @@ from typing import Callable
 FAST, SLOW = 95, 14      # pixels a second with everything left, and with almost nothing left
 PUSH = 130               # how fast it speeds up and slows down, pixels a second each second
 STRIDE = 52              # pixels a runner covers with one round of its legs (two steps)
-TURN = 4.5               # turning round takes 2 / TURN seconds
+TURN = 3.4               # turning round takes 2 / TURN seconds
 NEAR = 70                # after you have put it somewhere it stays this close
 NEAR_S = 10 * 60         # for this long
 TRICK_EVERY = (25, 60)   # seconds between two tricks
@@ -17,6 +17,7 @@ NAP_EVERY = (6 * 60, 12 * 60)   # seconds between two naps
 NAP = (30, 70)           # how long one takes
 LEAN_STEP = 3            # degrees; leaning is drawn in steps so the drawings can be kept
 SPIN_STEP = 6
+HOP, DUCK = 0.3, 0.12     # turning round: how high it hops (of its room), and how much lower it makes itself
 LOOP, LOOP_ON = 30, 80    # radius of a flyer's loop, and how far it gets ahead with it
 
 
@@ -152,6 +153,7 @@ class Motion:
         self.nap = 0.0           # seconds of sleep left
         self.nap_in = self.rng.uniform(*NAP_EVERY)
         self.asleep = False
+        self.room = 0.0
 
     # ---- held by the mouse
 
@@ -195,6 +197,7 @@ class Motion:
         place, e.g. while its bubble is open; `sleep`: it should sleep now. It also takes a nap now and then, and
         sleeps when nothing is left."""
         self.clock += dt
+        self.room = room
         if self.nap > 0:
             self.nap -= dt
         elif not still and self.trick_u is None:
@@ -291,7 +294,9 @@ class Motion:
     def pose(self, up: float, lean: float, high: float, act: Act, look: str = "move") -> Pose:
         if self.asleep:
             return Pose(self.x, up, self.face, 0, 1, self.clock * 0.3 % 1, "sleep")
+        round_ = arch((self.face + 1) / 2) if self.trick_u is None else 0.0   # 1 in the middle of turning round
+        high -= DUCK * arch(round_)      # it ducks, hops round and lands softly
         spin = -act.spin
         lean = step_of(spin, SPIN_STEP) if abs(spin) > 25 else step_of(lean + spin)
-        return Pose(self.x + self.off_x, up + act.rise + self.off_up, self.face * act.turn, lean, high, self.phase,
+        return Pose(self.x + self.off_x, up + act.rise + self.off_up + HOP * self.room * round_ ** 2, self.face * act.turn, lean, high, self.phase,
                     "trick" if act.posed else "held" if self.off_up > 12 and not self.flies else look)
