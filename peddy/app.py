@@ -40,6 +40,16 @@ MENU_PET = 26    # size of the pictures in the character menu
 PACES = {"아주 느리게": 0.5, "느리게": 0.7, "보통": 1, "빠르게": 1.5, "아주 빠르게": 2}
 
 
+def fonts(root) -> tuple[tuple, tuple]:
+    """(bold, small), in points: Tk makes those larger with the screen by itself, so they take no px()."""
+    # Segoe UI has no Hangul, so Korean fell back to another face; use one that has both
+    fams = set(tkfont.families(root))
+    pick = lambda *names: next((n for n in names if n in fams), "")
+    face = pick("Pretendard", "Pretendard Variable", "맑은 고딕") or "Malgun Gothic"
+    bold = pick("Pretendard SemiBold", "Pretendard Variable SemiBold")
+    return (bold, 9) if bold else (face, 9, "bold"), (face, 8)
+
+
 class App:
     def __init__(self) -> None:
         try:
@@ -50,13 +60,7 @@ class App:
         self.root.title(APP_NAME)
         self.root.withdraw()  # only the pet and its bubble are seen
         self.s = self.root.winfo_fpixels("1i") / 96
-        # Segoe UI has no Hangul, so Korean fell back to another face; use one that has both
-        fams = set(tkfont.families(self.root))
-        pick = lambda *names: next((n for n in names if n in fams), "")
-        face = pick("Pretendard", "Pretendard Variable", "맑은 고딕") or "Malgun Gothic"
-        bold = pick("Pretendard SemiBold", "Pretendard Variable SemiBold")
-        self.font_b = (bold, self.px(9)) if bold else (face, self.px(9), "bold")
-        self.font_s = (face, self.px(8))
+        self.font_b, self.font_s = fonts(self.root)
 
         self.settings = store.read_json(store.SETTINGS)
         self.theme = theme.current()

@@ -2,6 +2,7 @@ import json
 import tkinter as tk
 from types import SimpleNamespace
 
+from peddy.app import fonts
 from peddy.bubble import Bubble, ink
 from peddy.ring import bar, ring
 from peddy.sources import Item
@@ -56,5 +57,17 @@ def test_quotas_and_an_answer_open_in_one_bubble():
         assert [bubble.cv.itemcget(i, "text") for i in bubble.cv.find_all() if bubble.cv.type(i) == "text"] == ["Now", "noon"]
         assert not bubble.images
         bubble.close()
+        # larger screens: no line of text on another one, or past the edge
+        app.items = items
+        for scale in (1, 1.25, 1.5, 2):
+            root.tk.call("tk", "scaling", scale * 96 / 72)
+            app.px, (app.font_b, app.font_s) = lambda v, s=scale: round(v * s), fonts(root)
+            bubble = Bubble(SimpleNamespace(app=app, x=800, head=1500, area=(0, 0, 2400, 1600), bubble=None))
+            root.update()
+            boxes = [bubble.cv.bbox(i) for i in bubble.cv.find_all() if bubble.cv.type(i) == "text"]
+            assert all(b[2] <= bubble.cv.winfo_width() and b[3] <= bubble.cv.winfo_height() for b in boxes)
+            assert not [(a, b) for n, a in enumerate(boxes) for b in boxes[n + 1:]
+                        if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]], scale
+            bubble.close()
     finally:
         root.destroy()

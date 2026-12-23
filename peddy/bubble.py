@@ -155,7 +155,7 @@ class Bubble:
             self.images.append(ImageTk.PhotoImage(img, master=self.cv))
             self.cv.create_image(x + at, y + (size - img.height) // 2, image=self.images[-1], anchor="nw")
         n = "-" if five is None else str(round(five * 100))
-        self.cv.create_text(x + size // 2, y + size // 2, text=n, font=(app.font_b[0], p(7 if n == "100" else 8), *app.font_b[2:]),
+        self.cv.create_text(x + size // 2, y + size // 2, text=n, font=(app.font_b[0], 7 if n == "100" else 8, *app.font_b[2:]),
                             fill=colour(five, t.text))
         return size + 2 * wide
 
