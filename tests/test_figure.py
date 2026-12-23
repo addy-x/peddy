@@ -14,7 +14,7 @@ def different(a, b):
 @pytest.mark.parametrize("name", PETS)
 def test_every_built_in_pet_has_all_its_drawings(name):
     f = figure.Figure(PETS[name], 60, 42)
-    assert f.framed and len(f.cells) == 12 and name in TRICKS
+    assert f.framed and len(f.cells) in (12, 16) and name in TRICKS
     seen = [f.picture("move", k / 8) for k in range(8)] + [f.picture(look) for look in ("sleep", "held", "trick")]
     assert max(different(seen[0], s) for s in seen[1:8]) > 40
     assert min(different(seen[0], s) for s in seen[8:]) > 100
@@ -64,9 +64,13 @@ def test_a_picture_of_your_own_is_drawn_as_a_whole(tmp_path):
     assert f.picture("move", 0).tobytes() == f.picture("sleep", 0.5).tobytes()
 
 
-@pytest.mark.parametrize("name", list(TRICKS))
+@pytest.mark.parametrize("name", PETS)
 def test_turning_round_keeps_its_body_and_has_no_jump(name):
     f = figure.Figure(PETS[name], 60, 42)
+    if f.turns:     # these have drawings for it
+        looks = {f.picture("stand", 0, k / 10).tobytes() for k in range(11)}
+        assert len(looks) == 4
+        return
     wide = lambda face: (lambda b: b[2] - b[0])(f.picture("stand", 0, face).getbbox())
     assert min(wide(k / 10) for k in range(-10, 11)) > 0.5 * wide(1)      # never thin like paper
     front = f.picture("stand", 0, 0)

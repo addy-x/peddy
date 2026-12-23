@@ -42,7 +42,7 @@ def test_a_picked_pet_whose_picture_is_gone(make):
 
 def test_a_pet_picked_under_its_old_name(make):
     assert make({"pet": "꼬마가오리"}).pet_name() == "Manto"
-    assert set(art.OLD_NAMES.values()) == set(art.catalog((art.BUILT_IN,)))
+    assert set(art.OLD_NAMES.values()) <= set(art.catalog((art.BUILT_IN,)))
 
 
 def test_a_bad_picture_hides_the_pet_and_says_so(make, monkeypatch):

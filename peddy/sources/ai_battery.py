@@ -65,10 +65,11 @@ def _item(quota: str, windows, at: datetime | None, now: datetime) -> Item:
     title, colour = QUOTAS[quota]
     left = _left(windows, now)
     if not left:
-        return Item(title, ("아직 읽은 값이 없어요",), None, colour)
+        return Item(title, ("아직 읽은 값이 없어요",), None, colour, gauge=(None, None))
     if quota == "claude" and (at is None or (now - at).total_seconds() > CLAUDE_STALE_MIN * 60):
         title += " · 오래된 값"
-    return Item(title, tuple(_line(n, *v, now) for n, v in left.items()), min(v[0] for v in left.values()), colour)
+    return Item(title, tuple(_line(n, *v, now) for n, v in left.items()), min(v[0] for v in left.values()), colour,
+                gauge=tuple(left[n][0] if n in left else None for n in WINDOWS))
 
 
 class AIBattery:

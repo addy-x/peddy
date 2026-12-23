@@ -16,8 +16,9 @@ FRAMES = Path(__file__).parent / "frames"
 CELL, GROUND = 340, 300       # size of one drawing in the row, and where the ground is in it
 ROUND = 8                     # the first drawings: one round of running or flying
 SLEEP, HELD, TRICK = (8, 9), 10, 11
+TURN = (12, 13, 14, 15)       # only the newer pets: standing, and in three steps to the front
 STAND = {"Bonk": 1, "Donut": 1, "Tank": 1}   # the drawing with its feet on the ground
-BEATS = {"Manto": 1.1, "Twirl": 2.4, "Mochi": 3.0}   # rounds a second of the wings
+BEATS = {"Manto": 1.1, "Twirl": 2.4, "Mochi": 3.0, "Bloop": 0.8, "Echo": 0.8, "Zip": 1.0}   # rounds a second of the wings
 # how wide a pet is from the front, of its width from the side; the round ones hardly change
 THICK = {"Twirl": 0.94, "Mochi": 0.88, "Bonk": 0.88, "Manto": 0.8}
 MELT = 0.3                   # while it turns, below this both sides show through each other
@@ -81,6 +82,7 @@ class Figure:
         else:
             cells = [art.load(pet)]
             (w, h), below = cells[0].size, 0
+        self.turns = len(cells) > TURN[-1]            # it has drawings of itself turning round
         scale = min(width / w, height / h)
         self.width, self.height = round(w * scale), round(h * scale)
         self.below = below * scale                   # from the ground to the bottom edge of a drawing
@@ -88,7 +90,7 @@ class Figure:
         size = max(1, round(cells[0].width * scale)), max(1, round(cells[0].height * scale))
         self.cells = [recolour(c, hue, main).resize(size, Image.LANCZOS) for c in cells]
         self.dot, self.thick = dot, THICK.get(pet.name, 0.62)
-        self.beat, self.stand = BEATS.get(pet.name, 2), STAND.get(pet.name, 0) if self.framed else 0
+        self.beat, self.stand = BEATS.get(pet.name, 2), TURN[0] if self.turns else STAND.get(pet.name, 0) if self.framed else 0
         # of a square in which the pet fits however it is turned
         self.side = 2 * math.ceil(math.hypot(size[0], size[1] if self.framed else self.height) * 0.56) + 2
         if dot:
@@ -103,8 +105,9 @@ class Figure:
 
     def picture(self, look: str = "move", phase: float = 0, face: float = 1, lean: int = 0, high: float = 1) -> Image.Image:
         """The square, with the middle of the standing pet in its middle. `high` squeezes it down to its feet."""
-        img = self.drawing(look, phase)
-        side = abs(face)
+        img, side = self.drawing(look, phase), abs(face)
+        if self.turns and look in ("move", "stand") and side < 0.85:
+            img, side = self.cells[TURN[1 if side > 0.55 else 2 if side > 0.2 else 3]], 1
         wide = (self.thick + (1 - self.thick) * math.sin(side * math.pi / 2)) * (1 + (1 - high) * 0.5)
         if wide != 1 or high != 1:
             img = img.resize((max(1, round(img.width * wide)), max(1, round(img.height * high))), Image.LANCZOS)

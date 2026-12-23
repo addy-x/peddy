@@ -8,6 +8,9 @@ import tkinter.font as tkfont
 from dataclasses import dataclass, replace
 from itertools import groupby
 
+from PIL import ImageTk
+
+from . import ring
 from .motion import speed
 from .sources.base import Item
 from .win import clamp, only_show
@@ -18,6 +21,7 @@ KEY = "#010203"          # see-through colour: the corners outside the bubble
 BUBBLE_MS, READ_MS = 8000, 15000   # how long it stays; the second one with an answer to read in it
 WIDE, CARD_WIDE = 270, 190   # a longer line is broken in the bubble, and runs through a card like on a news ticker
 FULL_WIDE, FULL_MS = 420, 90000   # the bubble with a whole answer
+RING = 32                # across, as in AI Battery
 RUN = 45                 # pixels a second it runs, at the usual pace
 WAIT_S, END_S = 1.5, 2.5 # it stands still before and after
 
@@ -47,6 +51,11 @@ def lowest(items: list[Item]) -> float | None:
     """The least energy among the items; None if none of them says."""
     found = [i.energy for i in items if i.energy is not None]
     return min(found) if found else None
+
+
+def ink(left: float, colour: str, theme) -> str:
+    """The colour of a gauge, with the same limits as in AI Battery."""
+    return theme.low if left <= 0.10 else theme.warn if left <= 0.30 else colour
 
 
 def window(app) -> tuple[tk.Toplevel, tk.Canvas]:
@@ -103,6 +112,7 @@ class Bubble:
         o, cv = self.owner, self.cv
         app, p, t = o.app, o.app.px, o.app.theme
         cv.delete("all")
+        self.images = []    # Tk does not keep pictures by itself
         y, pad = p(10), p(12)
         items, wide = app.told() or [Item("Peddy", ("아직 들은 소식이 없어요",))], p(WIDE)
         if self.full:
@@ -110,14 +120,18 @@ class Bubble:
             items = [replace(last, lines=(last.full or "\n".join(last.lines),))]
         for n, item in enumerate(items):
             y += p(4) if y > p(10) else 0
-            cv.create_text(pad, y, text=item.title, anchor="nw", font=app.font_b, fill=item.colour[t.dark], tags=f"item{n}")
+            x, end = pad, 0
+            if item.gauge and not self.full:
+                x, end = pad + self.gauge(pad, y + p(2), item) + p(10), y + p(RING + 4)
+            cv.create_text(x, y, text=item.title, anchor="nw", font=app.font_b, fill=item.colour[t.dark], tags=f"item{n}")
             y += p(18)
             for line in item.lines:
                 if self.full:
                     y = self.whole(line, pad, y, wide, y + o.area[3] - o.area[1] - p(150), f"item{n}")
                     continue
-                text = cv.create_text(pad, y, text=line, anchor="nw", font=app.font_s, fill=t.text, width=wide, tags=f"item{n}")
+                text = cv.create_text(x, y, text=line, anchor="nw", font=app.font_s, fill=t.text, width=wide + pad - x, tags=f"item{n}")
                 y = max(y + p(16), cv.bbox(text)[3])
+            y = max(y, end)
             if item.opens:   # the click also closes the bubble
                 cv.tag_bind(f"item{n}", "<ButtonPress-1>", lambda e, what=item.opens: start(what))
                 cv.tag_bind(f"item{n}", "<Enter>", lambda e: cv.config(cursor="hand2"))
@@ -129,6 +143,21 @@ class Bubble:
         x, top = clamp(o.x - width // 2, o.head - p(6) - height - tail, width, height + tail, o.area)
         balloon(cv, app, width, height, max(p(18), min(o.x - x, width - p(18))))
         self.top.geometry(f"{width}x{height + tail}+{x}+{top}")
+
+    def gauge(self, x: int, y: int, item: Item) -> int:
+        """AI Battery's mark: the 5 hours as a ring with what is left in it, the week as a bar beside. Returns its width."""
+        app, t = self.owner.app, self.owner.app.theme
+        p, own, (five, week) = app.px, item.colour[t.dark], item.gauge
+        size, wide, high = p(RING), p(4), p(24)
+        colour = lambda left, base: base if left is None else ink(left, base, t)
+        for at, img in ((0, ring.ring(size, p(4), five, colour(five, own), t.track, t.bg)),
+                        (size + wide, ring.bar(wide, high, week, colour(week, own), t.track, t.bg))):
+            self.images.append(ImageTk.PhotoImage(img, master=self.cv))
+            self.cv.create_image(x + at, y + (size - img.height) // 2, image=self.images[-1], anchor="nw")
+        n = "-" if five is None else str(round(five * 100))
+        self.cv.create_text(x + size // 2, y + size // 2, text=n, font=(app.font_b[0], p(7 if n == "100" else 8), *app.font_b[2:]),
+                            fill=colour(five, t.text))
+        return size + 2 * wide
 
     def whole(self, answer: str, x: int, y: int, wide: int, lowest_y: int, tag: str) -> int:
         """All of an answer: text, and tables with their columns in line. Returns where it ends."""

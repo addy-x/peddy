@@ -5,10 +5,11 @@ from peddy import art
 
 # ---- pictures
 
-def test_the_six_built_in_pets():
+def test_the_built_in_pets():
     pets = art.catalog((art.BUILT_IN,))
     assert {n: p.flies for n, p in pets.items()} == {
-        "Bonk": False, "Donut": False, "Tank": False, "Twirl": True, "Manto": True, "Mochi": True}
+        "Bonk": False, "Donut": False, "Tank": False, "Twirl": True, "Manto": True, "Mochi": True,
+        "Lotl": False, "Maple": False, "Nimbus": False, "Pip": False, "Echo": True}
     assert art.DEFAULT in pets
     for p in pets.values():
         img = art.load(p)

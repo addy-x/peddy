@@ -13,6 +13,7 @@ class Item:
     energy: float | None = None                       # 0 to 1: the lowest one of all sets the pet's pace; None = no say
     colour: tuple[str, str] = ("#55555a", "#aeaeb2")  # of the title, on the light and on the dark theme
     opens: str = ""                                   # what a click on it starts, for os.startfile
+    gauge: tuple[float | None, float | None] | None = None   # 0 to 1: what is left, as a ring and as a bar beside it
     full: str = ""                                    # all of it, if `lines` is only the beginning
 
 

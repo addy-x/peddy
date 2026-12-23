@@ -109,12 +109,37 @@ def _dance(u: float) -> Act:            # Mochi: sways to and fro
     return Act(spin=20 * math.sin(6 * math.pi * u) * arch(u), up=abs(math.sin(4 * math.pi * u)) * 0.8, beats=3, posed=0.08 < u < 0.92)
 
 
+def _puff(u: float) -> Act:             # Bloop: blows itself up and floats up and down again
+    return Act(up=arch(u), high=1 + 0.06 * math.sin(6 * math.pi * u) * arch(u), spin=8 * math.sin(4 * math.pi * u), posed=0.12 < u < 0.88)
+
+
+def _cheer(u: float) -> Act:            # Lotl: three happy jumps
+    return Act(up=0.9 * abs(math.sin(3 * math.pi * u)), high=1 - 0.1 * abs(math.cos(3 * math.pi * u)) * ease(min(1, 8 * min(u, 1 - u))), posed=0.03 < u < 0.97)
+
+
+def _slide(u: float) -> Act:            # Pip: throws itself on its belly and slides
+    return Act(pace=210 * arch(min(1, u * 1.1)), up=0.5 * arch(min(1, u / 0.2)), posed=0.1 < u < 0.9)
+
+
+def _breach(u: float) -> Act:           # Echo: leaps out of the water in an arc
+    return Act(up=arch(u), pace=100, spin=-32 * math.cos(math.pi * u) * ease(min(1, 5 * min(u, 1 - u))), posed=0.15 < u < 0.85)
+
+
+def _pounce(u: float) -> Act:           # Maple: ducks, wiggles, and dives at something
+    if u < 0.4:
+        return Act(high=1 - 0.18 * ease(min(1, u / 0.15)), spin=2 * math.sin(u * 80))
+    v = (u - 0.4) / 0.6
+    return Act(up=arch(v), pace=150 * (1 - v * v), spin=(30 * (v - 0.4)) * ease(min(1, 6 * min(v, 1 - v))), posed=0.05 < v < 0.9)
+
+
 def _jump(u: float) -> Act:             # any other picture
     return Act(up=abs(math.sin(2 * math.pi * u)), high=1 + 0.08 * math.sin(4 * math.pi * u))
 
 
 TRICKS = {"Bonk": Trick(1.3, _somersault), "Donut": Trick(2.0, _wheel), "Tank": Trick(2.6, _hide),
-          "Manto": Trick(2.4, _loop), "Twirl": Trick(2.2, _pirouette), "Mochi": Trick(2.4, _dance)}
+          "Manto": Trick(2.4, _loop), "Twirl": Trick(2.2, _pirouette), "Mochi": Trick(2.4, _dance),
+          "Bloop": Trick(2.8, _puff), "Echo": Trick(1.8, _breach), "Zip": Trick(1.4, _somersault), "Lotl": Trick(1.8, _cheer),
+          "Maple": Trick(1.9, _pounce), "Nimbus": Trick(2.2, _wheel), "Pip": Trick(1.9, _slide)}
 JUMP = Trick(1.0, _jump)
 
 

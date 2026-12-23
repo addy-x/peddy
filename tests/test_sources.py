@@ -111,3 +111,10 @@ def test_usage_is_news_only_when_it_changes_or_is_soon_full_again(tmp_path):
     assert at(32, 0.49) == []
     assert at(41, 0.49) == ["5시간 100% 남음"]   # full again
     assert at(42, 0.49) == []
+
+
+def test_each_quota_has_a_ring_and_a_bar(folder):
+    path, write = folder
+    assert [i.gauge for i in AIBattery(path).read(NOW)] == [(0.9, 0.97), (1.0, None), (0.42, 0.8)]
+    write("claude-usage.json", {})
+    assert AIBattery(path).read(NOW)[-1].gauge == (None, None)

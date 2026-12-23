@@ -1,9 +1,9 @@
 """Make the app's pictures from the motion sheets in design/pet-motion, which stay as they are.
 
-  .venv/Scripts/python.exe packaging/make_pets.py
+  .venv/Scripts/python.exe packaging/make_pets.py [sheet ...]
 
 A sheet has 4 x 3 drawings on plain magenta or green: 8 of one round of running or flying, two of sleeping, one held
-by the mouse, one for the trick. They become one row in peddy/frames, all at the same place, and the first one is
+by the mouse, one for the trick. A 4 x 4 one also has 4 that turn from the side to the front. They become one row in peddy/frames, all at the same place, and the first one is
 the pet's picture in peddy/pets.
 """
 import sys
@@ -26,7 +26,15 @@ PETS = {
     "seed": ("fly-Twirl", {}),
     "ray": ("fly-Manto", {}),
     "moth": ("fly-Mochi", {}),
+    "bloop": ("fly-Bloop", {}),
+    "echo": ("fly-Echo", {}),
+    "zip": ("fly-Zip", {}),
+    "lotl": ("run-Lotl", {}),
+    "maple": ("run-Maple", {}),
+    "nimbus": ("run-Nimbus", {}),
+    "pip": ("run-Pip", {}),
 }
+LINES = {name: 4 for name in ("bloop", "echo", "zip", "lotl", "maple", "nimbus", "pip")}
 
 
 def cutout(img: Image.Image) -> Image.Image:
@@ -84,14 +92,14 @@ def moved_onto(img: Image.Image, first: Image.Image) -> tuple[int, int]:
     return best
 
 
-def pieces(sheet: Image.Image) -> list[Image.Image]:
-    """The 12 drawings, each alone on an empty sheet. They may reach over the lines between the cells, so what hangs
+def pieces(sheet: Image.Image, lines: int) -> list[Image.Image]:
+    """The drawings in 4 columns and this many lines, each alone on an empty sheet. They may reach over the lines between the cells, so what hangs
     together stays together and belongs to the cell its middle is in."""
     k = 4
     small = sheet.getchannel("A").resize((sheet.width // k, sheet.height // k), Image.BOX)
     w, h = small.size
     todo = {i for i, v in enumerate(small.tobytes()) if v > 60}
-    masks = [Image.new("L", small.size) for _ in range(12)]
+    masks = [Image.new("L", small.size) for _ in range(4 * lines)]
     while todo:
         group, edge = [], [todo.pop()]
         while edge:
@@ -104,7 +112,7 @@ def pieces(sheet: Image.Image) -> list[Image.Image]:
         if len(group) < 12:
             continue   # a crumb
         x, y = sum(i % w for i in group) / len(group), sum(i // w for i in group) / len(group)
-        mask = masks[min(2, int(3 * y / h)) * 4 + min(3, int(4 * x / w))]
+        mask = masks[min(lines - 1, int(lines * y / h)) * 4 + min(3, int(4 * x / w))]
         for i in group:
             mask.putpixel((i % w, i // w), 255)
     out = []
@@ -116,13 +124,14 @@ def pieces(sheet: Image.Image) -> list[Image.Image]:
     return out
 
 
-def frames(sheet: Image.Image, colours: dict) -> Image.Image:
+def frames(sheet: Image.Image, colours: dict, lines: int = 3) -> Image.Image:
     sheet = cutout(sheet)
-    alone = pieces(sheet)
-    w, h = sheet.width // 4, sheet.height // 3
+    alone = pieces(sheet, lines)
+    count = len(alone)
+    w, h = sheet.width // 4, sheet.height // lines
     big = 2 * w
     cells = []
-    for n in range(12):
+    for n in range(count):
         x, y = n % 4 * w, n // 4 * h
         cell = Image.new("RGBA", (big, big))
         cell.paste(alone[n], ((big - w) // 2 - x, (big - h) // 2 - y))
@@ -132,11 +141,11 @@ def frames(sheet: Image.Image, colours: dict) -> Image.Image:
     cells[1:8] = [shifted(c, *moved_onto(c, cells[0])) for c in cells[1:8]]
     around = cells[0].getbbox()
     middle, feet = (around[0] + around[2]) // 2, max(c.getbbox()[3] for c in cells[:8])
-    for n in range(8, 12):   # lying on the ground, or hanging and turning around the middle
+    for n in range(8, count):   # lying on the ground, or hanging and turning around the middle
         box = cells[n].getbbox()
         cells[n] = shifted(cells[n], middle - (box[0] + box[2]) // 2, feet - box[3])
     side = figure.CELL
-    row = Image.new("RGBA", (12 * side, side))
+    row = Image.new("RGBA", (count * side, side))
     for n, cell in enumerate(cells):   # the middle of the first drawing and the ground at a fixed place in each cell
         at = middle - side // 2, feet - figure.GROUND
         box = cell.getbbox()
@@ -148,7 +157,9 @@ def frames(sheet: Image.Image, colours: dict) -> Image.Image:
 def main() -> None:
     figure.FRAMES.mkdir(exist_ok=True)
     for source, (name, colours) in PETS.items():
-        row = frames(Image.open(ROOT / "design" / "pet-motion" / f"{source}.png"), colours)
+        if sys.argv[1:] and source not in sys.argv[1:]:
+            continue
+        row = frames(Image.open(ROOT / "design" / "pet-motion" / f"{source}.png"), colours, LINES.get(source, 3))
         row.quantize(255, method=Image.Quantize.FASTOCTREE).save(figure.FRAMES / f"{name}.png", optimize=True)
         first = row.crop((0, 0, figure.CELL, figure.CELL))
         first.crop(first.getbbox()).save(art.BUILT_IN / f"{name}.png", optimize=True)

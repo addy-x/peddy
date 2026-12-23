@@ -12,11 +12,13 @@ class Theme:
     bg: str
     border: str
     text: str
-    low: str      # the line that says the pet is resting
+    track: str    # the empty part of a bar
+    warn: str     # a bar with little left
+    low: str      # one with almost nothing left, and the line that says the pet is resting
 
 
-DARK = Theme(True, bg="#1c1c1e", border="#3a3a3c", text="#f5f5f7", low="#ff6961")
-LIGHT = Theme(False, bg="#ffffff", border="#d1d1d6", text="#1c1c1e", low="#d01f17")
+DARK = Theme(True, bg="#1c1c1e", border="#3a3a3c", text="#f5f5f7", track="#3a3a3c", warn="#ffd426", low="#ff6961")
+LIGHT = Theme(False, bg="#ffffff", border="#d1d1d6", text="#1c1c1e", track="#e5e5ea", warn="#856000", low="#d01f17")
 
 
 def current() -> Theme:

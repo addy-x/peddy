@@ -52,7 +52,7 @@ def test_it_looks_where_it_goes(flies):
 @pytest.mark.parametrize("name", [*TRICKS, None])
 def test_a_trick_ends_as_it_began_and_stays_on_the_taskbar(name):
     trick = TRICKS.get(name, JUMP)
-    m = Motion(name in ("Manto", "Twirl", "Mochi"), 1500, trick, rng=random.Random(1))
+    m = Motion(name in ("Manto", "Twirl", "Mochi", "Bloop", "Echo", "Zip"), 1500, trick, rng=random.Random(1))
     run(m, 0.4)
     m.do_trick()
     poses = run(m, trick.seconds - 2 * DT)
