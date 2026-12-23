@@ -1,0 +1,120 @@
+import random
+
+import pytest
+
+from peddy.bubble import WAIT_S, lowest, run as moved
+from peddy.motion import FAST, JUMP, LOOP, NAP_EVERY, NEAR, TRICKS, Motion, speed
+from peddy.sources import Item
+
+DT, ROOM = 0.02, 8
+both = pytest.mark.parametrize("flies", [False, True])
+
+
+def run(m, seconds, pace=95, left=0, right=3000, **more):
+    return [m.step(DT, pace, left, right, ROOM, **more) for _ in range(round(seconds / DT))]
+
+
+def test_less_left_is_slower_and_nothing_left_stops():
+    got = [speed(v) for v in (1.0, 0.6, 0.3, 0.1, 0.01)]
+    assert got == sorted(got, reverse=True) and got[-1] > 0
+    assert speed(0.0) == speed(0.004) == 0
+    assert speed(None) > 0
+
+
+def test_a_long_line_waits_runs_and_stops_at_its_end():
+    assert moved(0, 500, 85) == moved(WAIT_S, 500, 85) == 0
+    assert moved(WAIT_S + 2, 500, 85) == 170 and moved(99, 500, 85) == 500
+
+
+def test_the_item_with_the_least_energy_counts():
+    assert lowest([Item("a", (), 0.9), Item("b", ()), Item("c", (), 0.2)]) == 0.2
+    assert lowest([Item("b", ())]) is None and lowest([]) is None
+
+
+@both
+def test_it_stays_on_the_taskbar_and_moves_smoothly(flies):
+    m = Motion(flies, 1500, rng=random.Random(3))
+    poses = run(m, 300, left=1000, right=2000)
+    assert all(1000 <= p.x <= 2000 and 0 <= p.up <= 2 * ROOM for p in poses)
+    steps = [b.x - a.x for a, b in zip(poses, poses[1:])]
+    assert max(map(abs, steps)) <= 1.1 * FAST * DT + 0.01
+    assert max(abs(b - a) for a, b in zip(steps, steps[1:])) < 0.2   # no jerks
+    assert any(s > 1 for s in steps) and any(s < -1 for s in steps) and any(s == 0 for s in steps)
+
+
+@both
+def test_it_looks_where_it_goes(flies):
+    poses = run(Motion(flies, 1500, rng=random.Random(5)), 200)
+    wrong = [1 for a, b in zip(poses, poses[1:]) if abs(b.x - a.x) > 0.5 and (b.x - a.x) * b.face < 0]
+    assert len(wrong) < len(poses) * 0.01
+
+
+@pytest.mark.parametrize("name", [*TRICKS, None])
+def test_a_trick_ends_as_it_began_and_stays_on_the_taskbar(name):
+    trick = TRICKS.get(name, JUMP)
+    m = Motion(name in ("꼬마가오리", "빙글씨앗", "솜나방"), 1500, trick, rng=random.Random(1))
+    run(m, 0.4)
+    m.do_trick()
+    poses = run(m, trick.seconds - 2 * DT)
+    assert m.trick_u is not None and all(0 <= p.up <= (2 * ROOM if name != "꼬마가오리" else 2 * LOOP + ROOM) for p in poses)
+    assert len({(p.lean, p.high, round(p.face, 1), round(p.up)) for p in poses}) > 8
+    assert name is None or name == "꼬마가오리" or any(p.look == "trick" for p in poses)
+    last = trick.at(0.999)
+    assert last.spin % 360 < 2 or last.spin % 360 > 358
+    assert abs(last.high - 1) < 0.02 and last.turn > 0.98 and last.up < 0.02
+    run(m, 0.1)
+    assert m.trick_u is None
+
+
+@both
+def test_nothing_left_or_put_to_bed_it_lands_and_sleeps(flies):
+    for more in ({"pace": 0}, {"sleep": True}):
+        m = Motion(flies, 1500, rng=random.Random(1))
+        run(m, 20)
+        pose = run(m, 5, **more)[-1]
+        assert pose.look == "sleep" and pose.up == 0
+        assert run(m, 1, **more)[-1].x == pose.x
+        assert run(m, 30)[-1].x != pose.x and not m.asleep   # and wakes up again
+
+
+def test_it_naps_now_and_then():
+    m = Motion(False, 1500, rng=random.Random(2))
+    asleep = [p.look == "sleep" for p in run(m, 2 * NAP_EVERY[1])]
+    assert 0 < sum(asleep) < len(asleep) / 4
+
+
+@both
+def test_it_waits_while_the_bubble_is_open(flies):
+    m = Motion(flies, 1500, rng=random.Random(1))
+    run(m, 10)
+    poses = run(m, 8, still=True)
+    assert poses[-1].x == poses[100].x and poses[-1].look != "sleep"
+
+
+@both
+def test_put_elsewhere_it_comes_down_and_stays_near(flies):
+    m = Motion(flies, 200, rng=random.Random(4))
+    run(m, 5)
+    m.hang(DT, 300)
+    m.drop(2000, 0, 400)
+    down = [p.up for p in run(m, 6)]
+    assert down[0] > 350 and down[-1] <= ROOM
+    assert all(abs(p.x - 2000) <= NEAR + 1 for p in run(m, 300))
+    assert any(abs(p.x - 2000) > 2 * NEAR for p in run(m, 900))   # later it goes about again
+
+
+@pytest.mark.parametrize("look", [1, -1])
+def test_the_loop_is_a_way_through_the_air_with_the_nose_in_front(look):
+    m = Motion(True, 1500, TRICKS["꼬마가오리"], rng=random.Random(1))
+    run(m, 0.4)
+    m.face = look
+    m.do_trick()
+    poses = run(m, 2.36)
+    assert max(p.up for p in poses) > 1.8 * LOOP
+    assert (poses[-1].x - poses[0].x) * look > 50
+    jumps = [abs(b.x - a.x) + abs(b.up - a.up) for a, b in zip(poses, poses[1:])]
+    assert max(jumps) < 9
+    top = max(poses, key=lambda p: p.up)
+    assert 150 <= top.lean % 360 <= 210          # upside down at the top
+    turns = [(b.lean - a.lean) % 360 for a, b in zip(poses, poses[1:])]
+    assert all(t < 45 or t > 340 for t in turns)

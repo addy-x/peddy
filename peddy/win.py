@@ -8,25 +8,6 @@ from ctypes import wintypes
 from PIL import Image
 
 
-class _MONITORINFO(ctypes.Structure):
-    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
-                ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
-
-
-def screen_area(x: int, y: int, taskbar: bool = True) -> tuple[int, int, int, int]:
-    """(left, top, right, bottom) of the monitor nearest to (x, y), with or without its taskbar."""
-    u = ctypes.windll.user32
-    u.MonitorFromPoint.restype = wintypes.HMONITOR
-    u.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
-    mon = u.MonitorFromPoint(wintypes.POINT(int(x), int(y)), 2)  # MONITOR_DEFAULTTONEAREST
-    info = _MONITORINFO()
-    info.cbSize = ctypes.sizeof(info)
-    if not mon or not u.GetMonitorInfoW(mon, ctypes.byref(info)):
-        raise ctypes.WinError()
-    r = info.rcMonitor if taskbar else info.rcWork
-    return r.left, r.top, r.right, r.bottom
-
-
 def clamp(x: int, y: int, w: int, h: int, area: tuple[int, int, int, int]) -> tuple[int, int]:
     left, top, right, bottom = area
     return max(left, min(x, right - w)), max(top, min(y, bottom - h))
@@ -55,6 +36,38 @@ def keep_above_taskbar(hwnd: int) -> bool:
     return True
 
 
+def monitors() -> list[tuple[int, int, int, int]]:
+    """The areas of all monitors, the main one first."""
+    found: list[tuple[int, int, int, int]] = []
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+
+    def add(_, __, r, ___) -> bool:
+        found.append((r.contents.left, r.contents.top, r.contents.right, r.contents.bottom))
+        return True
+    ctypes.windll.user32.EnumDisplayMonitors(None, None, proc(add), 0)
+    return sorted(found, key=lambda a: a[:2] != (0, 0))
+
+
+class _LASTINPUT(ctypes.Structure):
+    _fields_ = [("size", wintypes.UINT), ("time", wintypes.DWORD)]
+
+
+def away_seconds() -> float:
+    """Since the last key press or mouse move."""
+    info = _LASTINPUT(size=8)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+        return 0.0
+    return ((ctypes.windll.kernel32.GetTickCount() - info.time) & 0xFFFFFFFF) / 1000
+
+
+def only_show(top: tk.Toplevel, through: bool) -> None:
+    """The window never takes the keyboard; with `through`, clicks go to what is behind it."""
+    u, _ = _win32()
+    hwnd = int(top.wm_frame(), 16)
+    # LAYERED, NOACTIVATE, TOOLWINDOW, and TRANSPARENT to let clicks through
+    u.SetWindowLongW(hwnd, -20, u.GetWindowLongW(hwnd, -20) | 0x80000 | (0x20 if through else 0) | 0x8000000 | 0x80)
+
+
 class _BLEND(ctypes.Structure):
     _fields_ = [("op", ctypes.c_ubyte), ("flags", ctypes.c_ubyte), ("alpha", ctypes.c_ubyte), ("format", ctypes.c_ubyte)]
 
@@ -75,7 +88,7 @@ def _win32():
             (u.UpdateLayeredWindow, wintypes.BOOL, [H, H, P, P, H, P, wintypes.DWORD, P, wintypes.DWORD]),
             (u.GetWindowLongW, wintypes.LONG, [H, ctypes.c_int]),
             (u.SetWindowLongW, wintypes.LONG, [H, ctypes.c_int, wintypes.LONG]),
-            (u.FindWindowW, H, [wintypes.LPCWSTR, wintypes.LPCWSTR]), (u.GetForegroundWindow, H, []),
+            (u.FindWindowExW, H, [H, H, wintypes.LPCWSTR, wintypes.LPCWSTR]), (u.GetForegroundWindow, H, []),
             (u.GetWindowRect, wintypes.BOOL, [H, P]), (u.GetClassNameW, ctypes.c_int, [H, wintypes.LPWSTR, ctypes.c_int]),
             (g.CreateCompatibleDC, H, [H]), (g.DeleteDC, wintypes.BOOL, [H]),
             (g.CreateDIBSection, H, [H, P, wintypes.UINT, P, H, wintypes.DWORD]),

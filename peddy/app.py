@@ -14,14 +14,24 @@ import threading
 import tkinter as tk
 import tkinter.font as tkfont
 from ctypes import wintypes
+from datetime import datetime
 
-from . import art, autostart, pet, sources, store, theme
+from . import art, autostart, figure, pet, sources, store, theme
+from .bubble import Line
+from .sources.clock import hour_name
 
 APP_NAME = "Peddy"
 READ_MS = 3000   # how often the sources and the picture folder are read
 POLL_MS = 100    # how often clicks in the tray menu are picked up
+SHIFT_MS = 6000  # the colour that changes by itself: how often, and by how many degrees
+SHIFT = 12
+PLAIN, SHIFTING = "원래 색", "저절로 바뀌기"
+COLOURS = (PLAIN, *figure.COLOURS, SHIFTING)
 
 log = logging.getLogger("peddy")
+
+# in the tray menu -> times the usual speed
+PACES = {"아주 느리게": 0.5, "느리게": 0.7, "보통": 1, "빠르게": 1.5, "아주 빠르게": 2}
 
 
 class App:
@@ -45,16 +55,21 @@ class App:
         self.settings = store.read_json(store.SETTINGS)
         self.theme = theme.current()
         self.items: list[sources.Item] = []
+        self.answer: sources.Item | None = None   # what Claude said last
         self.pets = art.catalog()
         self.pet: pet.PetWindow | None = None
         self.notify = None        # set by the tray: fn(message, title)
         self.update_tray = None   # set by the tray: fn()
         self.jobs: queue.Queue = queue.Queue()
+        self.sleeping = False     # put to bed in the tray menu
+        self.shift = 0            # degrees the changing colour has gone
+        self.hour = datetime.now().hour
 
         self.read()
         self.apply_pet()
         self.root.after(POLL_MS, self.poll)
         self.root.after(READ_MS, self.tick)
+        self.root.after(SHIFT_MS, self.shift_colour)
 
     def px(self, v: float) -> int:
         return int(round(v * self.s))
@@ -70,6 +85,8 @@ class App:
         next round still comes."""
         try:
             self.read()
+            self.strike(datetime.now())
+            self.tell()
             found = art.catalog()
             if found != self.pets:
                 self.pets = found
@@ -80,6 +97,25 @@ class App:
         except Exception:  # noqa: BLE001
             log.exception("tick")
         self.root.after(READ_MS, self.tick)
+
+    def strike(self, now: datetime) -> None:
+        """On the hour the pet says so. After sleep mode only if it is still the first minute."""
+        if now.hour != self.hour:
+            self.hour = now.hour
+            if now.minute == 0 and self.on("chime") and self.pet:
+                self.pet.announce(Line("정각이에요", f"{hour_name(now.hour)}가 됐어요", ("#0068d9", "#4da3ff")), trick=True)
+
+    def tell(self) -> None:
+        """What has just happened: a quota has changed, Claude has said something. Kept for ten minutes if you are away."""
+        for name, item in sources.read_news():   # also read while switched off, so that old news does not come later
+            if name == "answers":
+                self.answer = item
+            if self.on(name) and self.pet:
+                self.pet.announce(Line(item.title, "\n".join(item.lines), item.colour, item.opens), keep=600)
+
+    def told(self) -> list[sources.Item]:
+        """What the bubble shows after a click."""
+        return self.items + ([self.answer] if self.answer and self.on("answers") else [])
 
     def poll(self) -> None:
         try:
@@ -104,6 +140,71 @@ class App:
         """The picked character, or the default one if its picture is gone."""
         name = self.settings.get("pet")
         return name if name in self.pets else art.DEFAULT
+
+    def on(self, name: str) -> bool:
+        """'usage' (when a quota changes), 'chime' (on the hour) and 'answers' (of Claude); all are on until you turn them off."""
+        return self.settings.get(name, True) is not False
+
+    def flip(self, name: str) -> None:
+        self.settings[name] = not self.on(name)
+        self.save()
+
+    def colour(self) -> str:
+        name = self.settings.get("colour")
+        return name if name in COLOURS else PLAIN
+
+    def hue(self) -> float | None:
+        return self.shift if self.colour() == SHIFTING else figure.COLOURS.get(self.colour())
+
+    def dots(self) -> bool:
+        return self.settings.get("style") == "dots"
+
+    def pace(self, what: str) -> float:
+        """How many times the usual speed: 'pet_pace' of the pet, 'text_pace' of a long line in its card."""
+        return PACES.get(self.settings.get(what), 1)
+
+    def pick_pace(self, what: str, name: str) -> None:
+        self.settings[what] = name
+        self.save()
+
+    def pick_style(self, name: str) -> None:
+        self.settings["style"] = name
+        if self.pet:   # another size of window
+            self.pet.close()
+            self.pet = None
+        self.save()
+
+    def pick_colour(self, name: str) -> None:
+        self.settings["colour"] = name
+        if self.pet:
+            self.pet.dress(self.pet.figure_in(self.hue()))
+        self.save()
+
+    def shift_colour(self) -> None:
+        """The next colour is prepared in another thread, so the pet does not stutter."""
+        self.root.after(SHIFT_MS, self.shift_colour)
+        shown = self.pet
+        if self.colour() != SHIFTING or not shown or not shown.seen or shown.motion.asleep:
+            return
+        self.shift = (self.shift + SHIFT) % 360
+        hue = self.shift
+
+        def prepare() -> None:
+            made = shown.figure_in(hue)
+            self.call(lambda: self.pet is shown and self.colour() == SHIFTING and shown.dress(made))
+        threading.Thread(target=prepare, daemon=True).start()
+
+    def do_trick(self) -> None:
+        self.sleeping = False
+        if self.pet:
+            self.pet.motion.do_trick()
+        self.changed()
+
+    def set_sleeping(self, on: bool) -> None:
+        self.sleeping = on
+        if self.pet and not on:
+            self.pet.motion.wake()
+        self.changed()
 
     def set_shown(self, on: bool) -> None:
         self.settings["shown"] = on
@@ -131,7 +232,7 @@ class App:
             self.pet = None
         if want and not self.pet:
             try:
-                self.pet = pet.PetWindow(self, want)
+                self.pet = pet.PetWindow(self, want, self.hue())
             except Exception:  # noqa: BLE001 - a picture that cannot be used must not stop the app
                 log.exception("pet %s", want.path)
                 self.settings["shown"] = False
@@ -151,9 +252,10 @@ class App:
 # ---- tray --------------------------------------------------------------------------------------
 
 def tray_image(app: App):
-    """The picked pet, or the default one if its picture cannot be opened."""
+    """The picked pet in its colour, or the default one if its picture cannot be opened."""
     try:
-        return art.icon(app.pets[app.pet_name()], 64)
+        hue = None if app.colour() == SHIFTING else app.hue()
+        return figure.recolour(art.icon(app.pets[app.pet_name()], 64), hue)
     except (OSError, ValueError, KeyError):
         return art.icon(art.catalog((art.BUILT_IN,))[art.DEFAULT], 64)
 
@@ -170,10 +272,38 @@ def run_tray(app: App):
         yield pystray.Menu.SEPARATOR
         yield pystray.MenuItem("캐릭터 그림 폴더 열기…", lambda i, it: app.call(app.open_folder))
 
+    def colour_item(name: str):
+        return pystray.MenuItem(name, lambda i, it: app.call(lambda: app.pick_colour(name)),
+                                checked=lambda it: app.colour() == name, radio=True)
+
+    def style_item(text: str, name: str):
+        return pystray.MenuItem(text, lambda i, it: app.call(lambda: app.pick_style(name)),
+                                checked=lambda it: app.dots() == (name == "dots"), radio=True)
+
+    def pace_menu(what: str) -> pystray.Menu:
+        def item(name: str):
+            return pystray.MenuItem(name, lambda i, it: app.call(lambda: app.pick_pace(what, name)),
+                                    checked=lambda it: app.pace(what) == PACES[name], radio=True)
+        return pystray.Menu(*map(item, PACES))
+
+    def switch(text: str, name: str):
+        return pystray.MenuItem(text, lambda i, it: app.call(lambda: app.flip(name)), checked=lambda it: app.on(name))
+
     menu = pystray.Menu(
         pystray.MenuItem("펫 보이기", lambda i, it: app.call(lambda: app.set_shown(not app.shown())),
                          checked=lambda it: app.shown(), default=True),
         pystray.MenuItem("캐릭터", pystray.Menu(pet_items)),
+        pystray.MenuItem("색", pystray.Menu(*map(colour_item, COLOURS))),
+        pystray.MenuItem("모양", pystray.Menu(style_item("부드럽게", "smooth"), style_item("도트", "dots"))),
+        pystray.MenuItem("펫 속도", pace_menu("pet_pace")),
+        pystray.MenuItem("글자 흐르는 속도", pace_menu("text_pace")),
+        pystray.MenuItem("재주 부리기", lambda i, it: app.call(app.do_trick), enabled=lambda it: app.shown()),
+        pystray.MenuItem("재우기", lambda i, it: app.call(lambda: app.set_sleeping(not app.sleeping)),
+                         checked=lambda it: app.sleeping, enabled=lambda it: app.shown()),
+        pystray.Menu.SEPARATOR,
+        switch("사용량 알림", "usage"),
+        switch("정각 알림", "chime"),
+        switch("Claude 답변 보여 주기", "answers"),
         pystray.MenuItem("Windows 시작 시 자동 실행", lambda i, it: autostart.set(not autostart.get()),
                          checked=lambda it: autostart.get()),
         pystray.Menu.SEPARATOR,

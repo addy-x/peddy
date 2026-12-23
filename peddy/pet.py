@@ -1,292 +1,265 @@
-"""The pet: a small character that runs on the taskbar or flies over it. Click it for what it knows.
+"""The pet's window: it walks on the top edge of the taskbars or flies over it. Click it for all it knows; drag it to put it elsewhere.
 
-It reads nothing itself: App.items is what the sources (sources/) last said. The item with the least energy sets
-the speed, and at 0 % the pet stops and rests.
+How it moves is in motion.py, how it looks in figure.py, where it can be in ground.py. What it says is App.items, and
+the item with the least energy sets its pace.
 """
 from __future__ import annotations
 
 import ctypes
 import logging
-import math
 import random
+import time
 import tkinter as tk
 from ctypes import wintypes
-from dataclasses import dataclass
 
-from PIL import Image
+from PIL import ImageDraw
 
 from . import art
-from .sources.base import Item
-from .win import Sprite, clamp, keep_above_taskbar, pixels, screen_area
+from .bubble import Bubble, Card, Line, lowest
+from .figure import DOT, ROUND, Figure
+from .ground import Track, strips
+from .motion import JUMP, TRICKS, Motion, Pose, speed
+from .win import Sprite, away_seconds, keep_above_taskbar, monitors, pixels
 
-FRAME_MS = 33
-REST_FRAME_MS = 120
-SIZE = (56, 40)          # the character fits in this; a Windows 11 taskbar is 48 high
-ROOM = 14                # free space around it, for leaning
-FAST, SLOW = 95, 14      # pixels a second with everything left, and with almost nothing left
-HOP = 11                 # how high a runner jumps
-HOPS = 2.4               # hops a second at full speed
-OVER = 4                 # how far above the taskbar a flyer's lowest point is
-LEAN_STEP = 3            # degrees; leaning is drawn in steps so the frames can be kept
-BUBBLE_MS = 8000
-KEY = "#010203"          # see-through colour: the corners outside the bubble
+FRAME_MS = 22
+REST_FRAME_MS = 100      # asleep or not seen
+SIZE = (60, 42)          # the character fits in this
+ROOM = 11                # how high it hops or flies over the taskbar
+DRAG_PX = 5              # mouse movement that turns a click into a drag
+CARD_LEAST_S = 5         # news stays this long before the next one may take its place
+AWAY_S = 180             # it sleeps while nobody has used the computer for this long
+KEPT = 500               # drawings kept in memory, some 30 KB each
 
 log = logging.getLogger("peddy")
 
 
-# ---- what it does (no window here) ---------------------------------------------------------------
-
-def lowest(items: list[Item]) -> float | None:
-    """The least energy among the items; None if none of them says."""
-    found = [i.energy for i in items if i.energy is not None]
-    return min(found) if found else None
-
-
-def speed(rem: float | None) -> float:
-    """Pixels a second. 0 once the bubble would show 0 %."""
-    if rem is None:
-        return (FAST + SLOW) / 2
-    return 0.0 if round(rem * 100) <= 0 else SLOW + (FAST - SLOW) * min(1.0, rem)
-
-
-@dataclass(frozen=True)
-class Pose:
-    x: float          # the middle of the character
-    up: float         # how far its feet are above the ground
-    left: bool
-    lean: int         # degrees, nose up is positive
-    squash: float     # height, 1 = normal
-
-
-class Motion:
-    """Where the character is; `step` moves it on. Distances are in pixels at 100 % scaling."""
-
-    def __init__(self, flies: bool, x: float, rng: random.Random | None = None) -> None:
-        self.flies, self.x = flies, x
-        self.rng = rng or random.Random()
-        self.dir = self.rng.choice((-1, 1))
-        self.t = 0.0        # a runner's hops so far, or a flyer's seconds in the air; slower at a low pace
-        self.breath = 0.0
-        self.height = 1.0   # 1 = flying, 0 = landed
-        self.turn_in = self.rng.uniform(6, 16)
-
-    def step(self, dt: float, pace: float, left: float, right: float, still: bool = False) -> Pose:
-        """`pace` in pixels a second; `still` holds it in place, e.g. while its bubble is open."""
-        resting = pace <= 0
-        self.breath += dt
-        self.height = max(0.0, self.height - dt) if resting else min(1.0, self.height + dt)
-        part = dt * (0.45 + 0.55 * pace / FAST) * (1 if self.flies else HOPS)
-        if self.flies or not (resting or still):
-            self.t += part
-        else:  # finish the hop, then stand
-            self.t = min(math.ceil(self.t), self.t + part)
-        if not resting and not still:
-            self.turn_in -= dt
-            if self.turn_in <= 0:
-                self.dir, self.turn_in = -self.dir, self.rng.uniform(6, 16)
-            self.x += self.dir * pace * dt
-        if self.x <= left:
-            self.x, self.dir = left, 1
-        elif self.x >= right:
-            self.x, self.dir = max(left, right), -1
-        return self.pose(resting, still)
-
-    def pose(self, resting: bool, still: bool) -> Pose:
-        breathing = 1 + 0.03 * math.sin(self.breath * 2)
-        if self.flies:
-            if resting and self.height == 0:
-                return Pose(self.x, 0, self.dir < 0, 0, 0.92 * breathing)
-            t = self.t
-            up = (6 + 5 * math.sin(t * 3.1) + 3 * math.sin(t * 1.3)) * self.height
-            lean = 0 if still else 6 * math.cos(t * 3.1) - 3
-            return Pose(self.x, up, self.dir < 0, step_of(lean), 1 + 0.06 * math.sin(t * 14))
-        part = self.t % 1  # of one hop
-        if part == 0 and (resting or still):
-            return Pose(self.x, 0, self.dir < 0, 0, (0.9 if resting else 1) * breathing)
-        up = 4 * part * (1 - part)
-        landing = max(0.0, 1 - min(part, 1 - part) / 0.12)
-        return Pose(self.x, HOP * up, self.dir < 0, step_of(12 * (0.5 - part) * 2 * (1 - landing)),
-                    1 + 0.06 * up - 0.16 * landing)
-
-
-def step_of(degrees: float) -> int:
-    return round(degrees / LEAN_STEP) * LEAN_STEP
-
-
-def place(area: tuple, work: tuple, bar: tuple | None) -> tuple[int, int, int, int]:
-    """(left, right, ground, top of the taskbar) for the main screen. The ground is the bottom of the screen: a
-    taskbar at the side, at the top or hidden leaves the pet there."""
-    left, top, right, bottom = area
-    if bar and bar[2] - bar[0] > bar[3] - bar[1] and bar[1] > (top + bottom) / 2 and bar[1] < bottom - 8:
-        return left, right, min(bar[3], bottom), bar[1]
-    return max(left, work[0]), min(right, work[2]), bottom, bottom
-
-
-# ---- the window ----------------------------------------------------------------------------------
-
 class PetWindow:
-    """`app` is the App: it gives the items, scale, fonts and theme."""
+    """`app` is the App: it gives the items, scale, fonts, theme and settings."""
 
-    def __init__(self, app, pet: art.Pet) -> None:
+    def __init__(self, app, pet: art.Pet, hue: float | None = None) -> None:
         self.app, self.pet = app, pet
-        p = app.px
-        self.art = art.fit(art.load(pet), p(SIZE[0]), p(SIZE[1]))
-        self.width, self.height = self.art.width + 2 * p(ROOM), self.art.height + 2 * p(ROOM)
-        self.frames: dict[tuple, bytes] = {}
+        self.dress(self.figure_in(hue))
         self.bubble: Bubble | None = None
-        self.frame = 0
-        self.delay = FRAME_MS
+        self.card: Card | None = None
+        self.news: list[tuple[Line, float, bool]] = []    # what to say, until when, and whether you must be there
+        self.held: dict | None = None
         self.job = None
-        self.seen = True
+        self.seen, self.sleepy = True, False
+        self.last = self.looked = self.raised = 0.0
         self.top = top = tk.Toplevel(app.root)
         try:
             top.overrideredirect(True)
             top.attributes("-topmost", True)
-            top.geometry(f"{self.width}x{self.height}+0+-{4 * self.height}")  # off screen until the first frame
+            top.geometry(f"{self.side}x{self.side}+0+-{4 * self.side}")  # off screen until the first frame
             top.config(cursor="hand2")
-            top.bind("<ButtonPress-1>", lambda e: self.click())
+            top.bind("<ButtonPress-1>", self.press)
+            top.bind("<B1-Motion>", self.drag)
+            top.bind("<ButtonRelease-1>", self.release)
+            top.bind("<ButtonRelease-3>", lambda e: self.click(full=True))
             top.update_idletasks()
-            self.sprite = Sprite(top, self.width, self.height)
+            self.sprite = Sprite(top, self.side, self.side)
+            self.track = Track(self.find_strips())
+            left, _, right, bottom = monitors()[0]
+            main = self.track.nearest((left + right) / 2, bottom)   # starts on the main monitor
+            self.motion = Motion(pet.flies, main / app.s + random.uniform(-300, 300), TRICKS.get(pet.name, JUMP)
+                                 if pet.path.parent == art.BUILT_IN else JUMP, self.figure.beat)
             self.look()
-            left, right = self.span()
-            self.motion = Motion(pet.flies, random.uniform(left, right))
         except Exception:
             top.destroy()
             raise
         self.step()
 
+    def figure_in(self, hue: float | None) -> Figure:
+        p = self.app.px
+        return Figure(self.pet, p(SIZE[0]), p(SIZE[1]), hue, p(DOT) if self.app.dots() else 0)
+
+    def dress(self, figure: Figure) -> None:
+        self.figure, self.side = figure, figure.side
+        self.frames: dict[tuple, bytes] = {}
+
+    # ---- where it is ---------------------------------------------------------------------------
+
+    def find_strips(self) -> list:
+        bars = []
+        for name in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+            hwnd = None
+            while hwnd := self.sprite.u.FindWindowExW(None, hwnd, name, None):
+                bars.append(self.rect_of(hwnd))
+        return strips(monitors(), [b for b in bars if b])
+
     def look(self) -> None:
-        """Where the taskbar is, and whether something fills the whole screen. Twice a second is enough."""
-        area, work = screen_area(0, 0), screen_area(0, 0, taskbar=False)  # (0, 0) is always on the main screen
-        self.left, self.right, self.ground, self.bar = place(area, work, self.rect_of(
-            self.sprite.u.FindWindowW("Shell_TrayWnd", None)))
-        self.area = area
+        """Where the taskbars are, whether something fills the pet's screen, and whether you are there. Twice a
+        second is enough."""
+        found = self.find_strips()
+        if found != self.track.strips:   # a monitor came or went, or a taskbar moved: stay where it was
+            x, ground, *_ = self.track.at(self.motion.x * self.app.s)
+            self.track = Track(found)
+            self.motion.x, self.motion.goal = self.track.nearest(x, ground) / self.app.s, None
+        area = self.track.at(self.motion.x * self.app.s)[2].area
         front = self.sprite.u.GetForegroundWindow()
         name = ctypes.create_unicode_buffer(64)
         self.sprite.u.GetClassNameW(front, name, 64)
         r = self.rect_of(front)
         full = bool(r) and r[0] <= area[0] and r[1] <= area[1] and r[2] >= area[2] and r[3] >= area[3]
         self.seen = not full or name.value in ("Progman", "WorkerW", "Shell_TrayWnd")  # the desktop fills it too
+        self.sleepy = away_seconds() > AWAY_S
 
     def rect_of(self, hwnd) -> tuple[int, int, int, int] | None:
         r = wintypes.RECT()
         return (r.left, r.top, r.right, r.bottom) if hwnd and self.sprite.u.GetWindowRect(hwnd, ctypes.byref(r)) else None
 
-    def span(self) -> tuple[float, float]:
-        """How far the middle of the character goes, at 100 % scaling."""
-        half = self.art.width / 2
-        return (self.left + half) / self.app.s, (self.right - half) / self.app.s
+    # ---- each frame ----------------------------------------------------------------------------
 
     def step(self) -> None:
         """One frame; an error in it is logged, and the next one still comes."""
-        pace = 0.0
+        now = time.perf_counter()
+        dt, self.last = min(0.1, now - self.last), now
         try:
-            pace = speed(lowest(self.app.items))
-            self.draw(pace)
+            self.draw(now, dt)
+            self.talk(dt)
         except Exception:  # noqa: BLE001 - one bad frame must not freeze the pet
             log.exception("pet")
-        quiet = not self.seen or (pace <= 0 and self.motion.height == 0)
-        self.delay = REST_FRAME_MS if quiet else FRAME_MS
-        self.job = self.top.after(self.delay, self.step)
+        slow = not self.held and (not self.seen or self.motion.asleep)
+        spent = round((time.perf_counter() - now) * 1000)
+        self.job = self.top.after(REST_FRAME_MS if slow else max(1, FRAME_MS - spent), self.step)
 
-    def draw(self, pace: float) -> None:
-        every = lambda ms: self.frame % max(1, ms // self.delay) == 0
-        self.frame += 1
-        if every(500):
+    def draw(self, now: float, dt: float) -> None:
+        if now - self.looked > 0.5:
+            self.looked = now
             self.look()
-        pose = self.motion.step(self.delay / 1000, pace, *self.span(), still=self.bubble is not None)
-        s, room = self.app.s, self.app.px(ROOM)
-        # a runner's feet are in the taskbar. A flyer stays over it, and comes down to it to rest
-        base = self.ground - self.app.px(2)
-        if self.pet.flies:
-            base -= (base - self.bar + self.app.px(OVER)) * self.motion.height
-        self.x, self.feet = round(pose.x * s), round(base - pose.up * s)
-        self.sprite.show(self.x - self.width // 2, self.feet - self.height + room, self.picture(pose), self.seen)
-        if every(100) and self.seen:
+        if self.held and self.held["moving"]:
+            x, middle, pose = self.follow_mouse(dt)
+        else:
+            x, middle, pose = self.live(dt)
+        self.x, self.head = round(x), round(middle - self.figure.height / 2)
+        self.sprite.show(round(x - self.side / 2), round(middle - self.side / 2), self.picture(pose), self.seen)
+        if self.seen and now - self.raised > 0.1:
+            self.raised = now
             keep_above_taskbar(self.sprite.hwnd)
-        if self.bubble and not self.seen:
-            self.bubble.close()
+
+    def live(self, dt: float) -> tuple[float, float, Pose]:
+        s, half = self.app.s, self.figure.width / 2
+        pose = self.motion.step(dt, speed(lowest(self.app.items)) * self.app.pace("pet_pace"), half / s, (self.track.length - half) / s,
+                                ROOM, still=self.bubble is not None or self.held is not None,
+                                sleep=self.sleepy or self.app.sleeping)
+        x, ground, strip = self.track.at(self.motion.x * s)
+        self.area, self.roof = strip.area, round(ground - self.figure.height - (ROOM + 5) * s)
+        return x + self.motion.off_x * s, ground + (1 - pose.up) * s - self.figure.height / 2, pose
 
     def picture(self, pose: Pose) -> bytes:
-        tall = max(1, round(self.art.height * pose.squash))
-        key = (pose.left, pose.lean, tall)
+        n = lambda v, steps: round(v * steps) % steps / steps
+        asleep = pose.look == "sleep"
+        phase = n(pose.phase, 16) if asleep else int(pose.phase * ROUND) % ROUND / ROUND
+        face = round(pose.face * 5) / 5 or 0.1
+        high = round(pose.high * 40) / 40
+        key = (pose.look, phase, face, pose.lean, high)
         if key not in self.frames:
-            wide = max(1, round(self.art.width * (1 + (1 - pose.squash) * 0.6)))
-            room = self.app.px(ROOM)
-            img = Image.new("RGBA", (self.width, self.height))
-            img.paste(self.art.resize((wide, tall), Image.LANCZOS), ((self.width - wide) // 2, self.height - room - tall))
-            if pose.lean:
-                img = img.rotate(pose.lean, Image.BICUBIC, center=(self.width / 2, self.height - room - tall / 2))
-            if pose.left:
-                img = img.transpose(Image.FLIP_LEFT_RIGHT)
+            if len(self.frames) >= KEPT:
+                self.frames.pop(next(iter(self.frames)))
+            img = self.figure.picture(pose.look, phase, face, pose.lean, high)
+            if asleep:
+                self.snore(img, phase, 1 if face > 0 else -1)
             self.frames[key] = pixels(img)
         return self.frames[key]
 
-    def click(self) -> None:
+    def snore(self, img, doze: float, way: int) -> None:
+        """Two z's that rise from its head and fade."""
+        p, d = self.app.px, ImageDraw.Draw(img)
+        for u in (doze, (doze + 0.5) % 1):
+            size, fade = p(3 + 3 * u), round(255 * min(1, 5 * u, 3 * (1 - u)))
+            x = img.width / 2 + way * (self.figure.width * 0.3 + p(9) * u)
+            y = img.height / 2 - self.figure.height * 0.05 - p(13) * u
+            z = [(x, y), (x + size, y), (x, y + size), (x + size, y + size)]
+            d.line([(a + 1, b + 1) for a, b in z], fill=(0, 0, 0, fade // 2), width=max(1, p(1.6)))
+            d.line(z, fill=(255, 255, 255, fade), width=max(1, p(1.6)))
+
+    # ---- mouse ---------------------------------------------------------------------------------
+
+    def press(self, e) -> None:
+        x, y = self.top.winfo_pointerxy()
+        middle = self.head + self.figure.height / 2
+        self.held = {"at": (x, y), "grip": (self.x - x, middle - y), "moving": False, "x": x, "pull": 0.0}
+
+    def drag(self, e) -> None:
+        x, y = self.top.winfo_pointerxy()
+        if self.held and not self.held["moving"]:
+            far = abs(x - self.held["at"][0]) + abs(y - self.held["at"][1])
+            if far >= self.app.px(DRAG_PX):
+                self.held["moving"] = True
+                if self.bubble:
+                    self.bubble.close()
+
+    def follow_mouse(self, dt: float) -> tuple[float, float, Pose]:
+        h, (x, y) = self.held, self.top.winfo_pointerxy()
+        if dt:
+            h["pull"] += ((x - h["x"]) / dt / self.app.s - h["pull"]) * min(1, 8 * dt)
+        h["x"] = x
+        h["now"] = (x + h["grip"][0], y + h["grip"][1])
+        return *h["now"], self.motion.hang(dt, h["pull"])
+
+    def release(self, e) -> None:
+        held, self.held = self.held, None
+        if not held:
+            return
+        if not held["moving"]:
+            self.click()
+            return
+        s, (x, middle) = self.app.s, held.get("now", (self.x, self.head))
+        feet = middle + self.figure.height / 2
+        t = self.track.nearest(x, feet)
+        place, ground, *_ = self.track.at(t)
+        self.motion.drop(t / s, (x - place) / s, 0)
+        usual = self.live(0)[2].up          # where it would be there: the rest is the way down
+        self.motion.off_up = (ground - feet) / s + 1 - usual
+
+    def click(self, full: bool = False) -> None:
+        """Open the bubble, or close it; the other button changes to the other bubble."""
+        self.motion.wake()
+        full = full and len(self.app.told()) > len(self.app.items)   # Claude has said something
+        before = self.bubble.full if self.bubble else None
         if self.bubble:
             self.bubble.close()
-        else:
-            self.bubble = Bubble(self)
+        if before != full:
+            if self.card:
+                self.card.close()
+            self.bubble = Bubble(self, full)
+
+    # ---- talking -------------------------------------------------------------------------------
+
+    def announce(self, line: Line, trick: bool = False, keep: float = 60) -> None:
+        """Said as soon as the pet can be seen, but only within `keep` seconds. With a trick before it, or else once
+        you are back at the computer."""
+        self.news = [n for n in self.news if n[0].title != line.title]    # only the latest of each kind
+        self.news.append((line, time.monotonic() + keep, not trick))
+        self.motion.wake()
+        if trick:
+            self.motion.do_trick()
+
+    def talk(self, dt: float) -> None:
+        """The news, one after the other."""
+        busy = not self.seen or self.bubble or self.held or self.motion.off_up
+        if self.bubble and not self.seen:
+            self.bubble.close()
+        self.news = [n for n in self.news if time.monotonic() <= n[1]]
+        free = self.motion.trick_u is None and (not self.card or self.card.age >= CARD_LEAST_S)
+        if self.news and free and not busy and not (self.news[0][2] and self.sleepy):
+            if self.card:
+                self.card.close()
+            self.motion.wake()
+            line = self.news.pop(0)[0]
+            self.card = Card(self, line)
+        if self.card:
+            self.card.age += dt
+            if busy or self.card.age >= self.card.seconds:
+                self.card.close()
+            else:
+                self.card.follow()
 
     def close(self) -> None:
-        if self.bubble:
-            self.bubble.close()
+        for shown in (self.bubble, self.card):
+            if shown:
+                shown.close()
         if self.job:
             self.top.after_cancel(self.job)
         self.sprite.close()
-        self.top.destroy()
-
-
-class Bubble:
-    """What the sources say, over the pet. Goes away by itself, or with a click on it or on the pet."""
-
-    def __init__(self, owner: PetWindow) -> None:
-        self.owner = owner
-        self.top = top = tk.Toplevel(owner.app.root)
-        top.withdraw()
-        top.overrideredirect(True)
-        top.attributes("-topmost", True)
-        top.attributes("-transparentcolor", KEY)
-        self.cv = tk.Canvas(top, bg=KEY, highlightthickness=0, bd=0)
-        self.cv.pack()
-        self.cv.bind("<ButtonPress-1>", lambda e: self.close())
-        self.paint()
-        top.deiconify()
-        self.job = top.after(BUBBLE_MS, self.close)
-
-    def paint(self) -> None:
-        """Also after every reading, so an open bubble keeps its numbers and theme up to date."""
-        o, cv = self.owner, self.cv
-        app, p, t = o.app, o.app.px, o.app.theme
-        cv.delete("all")
-        y, pad = p(10), p(12)
-        for item in app.items or [Item("Peddy", ("아직 들은 소식이 없어요",))]:
-            y += p(4) if y > p(10) else 0
-            cv.create_text(pad, y, text=item.title, anchor="nw", font=app.font_b, fill=item.colour[t.dark])
-            y += p(18)
-            for line in item.lines:
-                cv.create_text(pad, y, text=line, anchor="nw", font=app.font_s, fill=t.text)
-                y += p(16)
-        if speed(lowest(app.items)) == 0:
-            cv.create_text(pad, y + p(4), text="다 써서 쉬고 있어요", anchor="nw", font=app.font_s, fill=t.low)
-            y += p(20)
-        width, height, tail = cv.bbox("all")[2] + pad, y + p(8), p(8)
-        x, top = clamp(o.x - width // 2, o.feet - o.art.height - p(6) - height - tail, width, height + tail, o.area)
-        tip = max(p(18), min(o.x - x, width - p(18)))
-        r = p(10)
-        corners = (1 + r, 1, 1 + r, 1, width - 1 - r, 1, width - 1 - r, 1, width - 1, 1, width - 1, 1 + r, width - 1, 1 + r,
-                   width - 1, height - r, width - 1, height - r, width - 1, height, width - 1 - r, height,
-                   width - 1 - r, height, 1 + r, height, 1 + r, height, 1, height, 1, height - r, 1, height - r,
-                   1, 1 + r, 1, 1 + r, 1, 1)
-        body = cv.create_polygon(corners, smooth=True, fill=t.bg, outline=t.border)
-        point = cv.create_polygon(tip - p(7), height - 1, tip, height + tail - 1, tip + p(7), height - 1, fill=t.bg)
-        cv.create_line(tip - p(7), height, tip, height + tail - 1, tip + p(7), height, fill=t.border)
-        cv.tag_lower(point)
-        cv.tag_lower(body)
-        cv.config(width=width, height=height + tail)
-        self.top.geometry(f"{width}x{height + tail}+{x}+{top}")
-
-    def close(self) -> None:
-        self.owner.bubble = None
-        self.top.after_cancel(self.job)
         self.top.destroy()

@@ -1,0 +1,105 @@
+"""How the pet looks at any moment: the right drawing, turned, squeezed, in its colour, smooth or in dots.
+
+Each built-in pet has a row of drawings in peddy/frames, made by packaging/make_pets.py. A picture of your own is one
+drawing; it hops, leans, breathes and does its trick as a whole.
+"""
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+from PIL import Image, ImageChops
+
+from . import art
+
+FRAMES = Path(__file__).parent / "frames"
+CELL, GROUND = 340, 300       # size of one drawing in the row, and where the ground is in it
+ROUND = 8                     # the first drawings: one round of running or flying
+SLEEP, HELD, TRICK = (8, 9), 10, 11
+STAND = {"콩콩이": 1, "링달팽이": 1, "네모등딱지": 1}   # the drawing with its feet on the ground
+BEATS = {"꼬마가오리": 1.1, "빙글씨앗": 2.4, "솜나방": 3.0}   # rounds a second of the wings
+DOT = 2                       # how large a dot is, at 100 % scaling
+# picked colour -> hue in degrees that the pet's main colour gets
+COLOURS = {"빨강": 2, "주황": 26, "노랑": 46, "초록": 130, "하늘": 190, "파랑": 218, "보라": 270, "분홍": 332}
+
+
+def main_hue(img: Image.Image) -> int:
+    """0 to 255: the hue most of the coloured part has."""
+    h, s, v = img.convert("RGB").convert("HSV").split()
+    mask = ImageChops.multiply(s.point(lambda x: 255 * (x > 70)), v.point(lambda x: 255 * (x > 90)))
+    mask = ImageChops.multiply(mask, img.getchannel("A").point(lambda x: 255 * (x > 200)))
+    counts = h.histogram(mask)
+    near = [sum(counts[(i + d) % 256] for d in range(-6, 7)) for i in range(256)]
+    return near.index(max(near))
+
+
+def recolour(img: Image.Image, degrees: float | None, main: int | None = None) -> Image.Image:
+    """The main colour gets this hue and the others move along; black, white and grey stay."""
+    if degrees is None:
+        return img
+    move = round(degrees * 256 / 360) - (main_hue(img) if main is None else main)
+    h, s, v = img.convert("RGB").convert("HSV").split()
+    out = Image.merge("HSV", (h.point(lambda x: (x + move) % 256), s, v)).convert("RGB")
+    out.putalpha(img.getchannel("A"))
+    return out
+
+
+def dotted(img: Image.Image, dot: int) -> Image.Image:
+    """Like an old game: large square dots, few colours, no soft edges."""
+    small = img.resize((max(1, img.width // dot), max(1, img.height // dot)), Image.BOX)
+    alpha = small.getchannel("A").point(lambda v: 255 * (v > 110))
+    small = small.convert("RGBa").convert("RGBA").convert("RGB").point(lambda v: min(255, round(v / 36) * 36))
+    small.putalpha(alpha)
+    out = Image.new("RGBA", img.size)
+    out.paste(small.resize((small.width * dot, small.height * dot), Image.NEAREST), (0, 0))
+    return out
+
+
+class Figure:
+    """`width` and `height` are of the pet as it stands."""
+
+    def __init__(self, pet: art.Pet, width: int, height: int, hue: float | None = None, dot: int = 0) -> None:
+        row = FRAMES / f"{pet.path.stem}.png"
+        self.framed = pet.path.parent == art.BUILT_IN and row.is_file()
+        if self.framed:
+            sheet = Image.open(row).convert("RGBA")
+            cells = [sheet.crop((n * CELL, 0, (n + 1) * CELL, CELL)) for n in range(sheet.width // CELL)]
+            box = cells[0].getbbox()
+            w, h, below = box[2] - box[0], GROUND - box[1], CELL - GROUND
+        else:
+            cells = [art.load(pet)]
+            (w, h), below = cells[0].size, 0
+        scale = min(width / w, height / h)
+        self.width, self.height = round(w * scale), round(h * scale)
+        self.below = below * scale                   # from the ground to the bottom edge of a drawing
+        main = main_hue(cells[0])
+        size = max(1, round(cells[0].width * scale)), max(1, round(cells[0].height * scale))
+        self.cells = [recolour(c, hue, main).resize(size, Image.LANCZOS) for c in cells]
+        self.dot = dot
+        self.beat, self.stand = BEATS.get(pet.name, 2), STAND.get(pet.name, 0) if self.framed else 0
+        # of a square in which the pet fits however it is turned
+        self.side = 2 * math.ceil(math.hypot(size[0], size[1] if self.framed else self.height) * 0.56) + 2
+        if dot:
+            self.side += -self.side % (2 * dot)
+
+    def drawing(self, look: str, phase: float) -> Image.Image:
+        """`look`: 'move', 'stand', 'sleep', 'held' or 'trick'; `phase` 0 to 1 of a round (of a breath in sleep)."""
+        if not self.framed:
+            return self.cells[0]
+        n = {"stand": self.stand, "held": HELD, "trick": TRICK, "sleep": SLEEP[int(phase * 2) % 2]}.get(look)
+        return self.cells[int(phase * ROUND) % ROUND if n is None else n]
+
+    def picture(self, look: str = "move", phase: float = 0, face: float = 1, lean: int = 0, high: float = 1) -> Image.Image:
+        """The square, with the middle of the standing pet in its middle. `high` squeezes it down to its feet."""
+        img = self.drawing(look, phase)
+        wide = max(0.12, abs(face)) * (1 + (1 - high) * 0.5)
+        if wide != 1 or high != 1:
+            img = img.resize((max(1, round(img.width * wide)), max(1, round(img.height * high))), Image.LANCZOS)
+        n = self.side
+        out = Image.new("RGBA", (n, n))
+        out.paste(img, (round((n - img.width) / 2), round((n + self.height) / 2 + self.below * high - img.height)))
+        if lean:
+            out = out.rotate(lean, Image.BICUBIC)
+        if face < 0:
+            out = out.transpose(Image.FLIP_LEFT_RIGHT)
+        return dotted(out, self.dot) if self.dot else out

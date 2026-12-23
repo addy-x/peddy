@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -11,12 +12,13 @@ def make(tmp_path, monkeypatch):
     """An App without a window; `opened` and `closed` are the pets whose window was opened or closed."""
     monkeypatch.setattr(store, "SETTINGS", tmp_path / "home" / "settings.json")
     opened, closed = [], []
-    monkeypatch.setattr(pet, "PetWindow", lambda a, p: opened.append(p.name) or SimpleNamespace(
+    monkeypatch.setattr(pet, "PetWindow", lambda a, p, hue: opened.append(p.name) or SimpleNamespace(
         pet=p, bubble=None, close=lambda: closed.append(p.name)))
 
     def build(settings=None):
         a = app.App.__new__(app.App)
         a.settings, a.pet, a.notify, a.update_tray = settings or {}, None, None, None
+        a.shift, a.sleeping, a.hour = 0, False, 9
         a.pets = art.catalog((art.BUILT_IN,))
         a.opened, a.closed = opened, closed
         return a
@@ -38,7 +40,7 @@ def test_a_picked_pet_whose_picture_is_gone(make):
 
 
 def test_a_bad_picture_hides_the_pet_and_says_so(make, monkeypatch):
-    def broken(a, p):
+    def broken(a, p, hue):
         raise OSError("not a picture")
     monkeypatch.setattr(pet, "PetWindow", broken)
     a, told = make(), []
@@ -61,3 +63,44 @@ def test_the_tray_icon_is_the_pet(make):
     a = make({"pet": "솜나방"})
     assert app.tray_image(a).size == (64, 64)
     assert app.tray_image(a).tobytes() != app.tray_image(make()).tobytes()
+
+
+def test_it_tells_the_hour_once_and_only_on_the_hour(make):
+    a, said = make(), []
+    a.pet = SimpleNamespace(announce=lambda line, trick: said.append(line.text))
+    for h, m in ((9, 59), (10, 0), (10, 0), (12, 0), (15, 20)):   # 15:20: the computer slept through 15:00
+        a.strike(datetime(2026, 12, 23, h, m))
+    assert said == ["오전 10시가 됐어요", "낮 12시가 됐어요"]
+    a.settings["chime"] = False
+    a.strike(datetime(2026, 12, 23, 16, 0))
+    assert len(said) == 2
+
+
+def test_the_picked_colour_is_kept_and_an_unknown_one_ignored(make):
+    a = make()
+    a.pick_colour("분홍")
+    assert a.hue() == 332 and json.loads(store.SETTINGS.read_text("utf-8"))["colour"] == "분홍"
+    assert make({"colour": "무지개"}).hue() is None
+
+
+def test_the_last_answer_stays_in_the_bubble_until_it_is_switched_off(monkeypatch):
+    a = app.App.__new__(app.App)
+    a.items, a.answer, a.settings = [sources.Item("x", ("1",))], None, {}
+    said = []
+    a.pet = type("Pet", (), {"announce": lambda self, line, keep: said.append(line.text)})()
+    got = [[("usage", sources.Item("q", ("50%", "60%"))), ("answers", sources.Item("Claude", ("new",)))], []]
+    monkeypatch.setattr(sources, "read_news", lambda: got.pop(0))
+    a.tell()
+    a.tell()
+    assert said == ["50%\n60%", "new"] and [i.lines[0] for i in a.told()] == ["1", "new"]
+    a.settings["answers"] = False
+    assert [i.lines[0] for i in a.told()] == ["1"]
+
+
+def test_the_paces_are_kept_and_an_unknown_one_is_the_usual(monkeypatch):
+    a = app.App.__new__(app.App)
+    a.settings = {"pet_pace": "?"}
+    monkeypatch.setattr(app.App, "save", lambda self: None)
+    assert a.pace("pet_pace") == a.pace("text_pace") == 1
+    a.pick_pace("text_pace", "느리게")
+    assert a.pace("text_pace") < 1 == a.pace("pet_pace")

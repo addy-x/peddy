@@ -1,0 +1,64 @@
+import pytest
+from PIL import Image, ImageChops
+
+from peddy import art, figure
+from peddy.motion import TRICKS
+
+PETS = art.catalog((art.BUILT_IN,))
+
+
+def different(a, b):
+    return sum(ImageChops.difference(a.convert("RGB"), b.convert("RGB")).convert("L").histogram()[24:])
+
+
+@pytest.mark.parametrize("name", PETS)
+def test_every_built_in_pet_has_all_its_drawings(name):
+    f = figure.Figure(PETS[name], 60, 42)
+    assert f.framed and len(f.cells) == 12 and name in TRICKS
+    seen = [f.picture("move", k / 8) for k in range(8)] + [f.picture(look) for look in ("sleep", "held", "trick")]
+    assert max(different(seen[0], s) for s in seen[1:8]) > 40
+    assert min(different(seen[0], s) for s in seen[8:]) > 100
+
+
+@pytest.mark.parametrize("dot", [0, 2])
+@pytest.mark.parametrize("name", PETS)
+def test_nothing_is_cut_off_at_the_edge(name, dot):
+    f = figure.Figure(PETS[name], 60, 42, dot=dot)
+    for lean in range(0, 360, 45):
+        for look, phase in (("move", 0), ("move", 0.5), ("held", 0), ("trick", 0)):
+            box = f.picture(look, phase, lean=lean).getchannel("A").getbbox()
+            assert min(box[0], box[1], f.side - box[2], f.side - box[3]) >= 0
+
+
+def test_the_drawings_of_one_round_lie_on_each_other():
+    """The body must not jump about: the feet of runners reach the same ground."""
+    for name in ("콩콩이", "링달팽이", "네모등딱지"):
+        f = figure.Figure(PETS[name], 60, 42)
+        low = [f.picture("move", k / 8).getchannel("A").getbbox()[3] for k in range(8)]
+        assert max(low) - min(low) <= 7, name
+
+
+def test_dots_are_square_and_have_hard_edges():
+    img = figure.Figure(PETS["솜나방"], 60, 42, dot=2).picture()
+    assert set(img.getchannel("A").tobytes()) == {0, 255}
+    assert img.tobytes() == img.resize((img.width // 2, img.height // 2), Image.NEAREST).resize(img.size, Image.NEAREST).tobytes()
+
+
+def test_colours_change_the_main_colour_only():
+    pet = PETS["꼬마가오리"]
+    plain = art.load(pet)
+    for name, hue in figure.COLOURS.items():
+        got = figure.main_hue(figure.recolour(plain, hue)) * 360 / 256
+        assert min(abs(got - hue), 360 - abs(got - hue)) < 8, name
+    assert figure.recolour(plain, None) is plain
+    grey = Image.new("RGBA", (9, 9), (120, 120, 120, 255))
+    assert figure.recolour(grey, 200).getpixel((4, 4)) == (120, 120, 120, 255)
+
+
+def test_a_picture_of_your_own_is_drawn_as_a_whole(tmp_path):
+    img = Image.new("RGBA", (100, 80))
+    img.paste((200, 40, 40, 255), (10, 10, 90, 70))
+    img.save(tmp_path / "run-말.png")
+    f = figure.Figure(art.catalog((tmp_path,))["말"], 56, 36)
+    assert (f.width, f.height) == (48, 36)
+    assert f.picture("move", 0).tobytes() == f.picture("sleep", 0.5).tobytes()

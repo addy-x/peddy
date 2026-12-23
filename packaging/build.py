@@ -41,6 +41,7 @@ def main() -> None:
         "--onedir", "--windowed", "--icon", str(icon), "--version-file", str(info),
         "--paths", str(ROOT), "--hidden-import", "pystray._win32",
         "--add-data", f"{ROOT / 'peddy' / 'pets'}{os.pathsep}peddy/pets",
+        "--add-data", f"{ROOT / 'peddy' / 'frames'}{os.pathsep}peddy/frames",
         "--distpath", str(ROOT / "dist"), "--workpath", str(BUILD), "--specpath", str(BUILD),
     ])
 

@@ -12,6 +12,8 @@ class Item:
     lines: tuple[str, ...]
     energy: float | None = None                       # 0 to 1: the lowest one of all sets the pet's pace; None = no say
     colour: tuple[str, str] = ("#55555a", "#aeaeb2")  # of the title, on the light and on the dark theme
+    opens: str = ""                                   # what a click on it starts, for os.startfile
+    full: str = ""                                    # all of it, if `lines` is only the beginning
 
 
 class Source(Protocol):
@@ -20,3 +22,10 @@ class Source(Protocol):
     def read(self) -> list[Item]:
         """Called every few seconds on the window's thread, so it must be quick: read a file, do not use the
         network. An empty list = nothing to say."""
+
+
+class News(Protocol):
+    name: str
+
+    def news(self) -> list[Item]:
+        """Also called every few seconds: what is new since the last call. The first call says nothing."""

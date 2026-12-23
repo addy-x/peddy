@@ -1,6 +1,10 @@
-"""Make the app's pet pictures (peddy/pets) from the drawings in design/pet-concepts, which stay as they are.
+"""Make the app's pictures from the motion sheets in design/pet-motion, which stay as they are.
 
   .venv/Scripts/python.exe packaging/make_pets.py
+
+A sheet has 4 x 3 drawings on plain magenta or green: 8 of one round of running or flying, two of sleeping, one held
+by the mouse, one for the trick. They become one row in peddy/frames, all at the same place, and the first one is
+the pet's picture in peddy/pets.
 """
 import sys
 from pathlib import Path
@@ -10,19 +14,31 @@ from PIL import Image, ImageChops, ImageFilter
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from peddy import art  # noqa: E402
+from peddy import art, figure  # noqa: E402
 
 RIM = (236, 241, 246)
-# drawing -> (name, points in closed-off background, {dark colour: lighter one}). The dark ones got lost on a dark taskbar;
-# they also get a thin light rim, because their outline is as dark as the taskbar
+# sheet -> (picture, {dark colour: lighter one}). The dark ones got lost on a dark background; they also get a thin
+# light rim, because their outline is as dark
 PETS = {
-    "run-1-bean": ("run-콩콩이", (), {}),
-    "run-2-snail": ("run-링달팽이", ((420, 396),), {(28, 98, 122): (70, 168, 200)}),
-    "run-3-boot": ("run-네모등딱지", (), {(28, 50, 100): (104, 134, 214)}),
-    "fly-1-seed": ("fly-빙글씨앗", (), {}),
-    "fly-2-ray": ("fly-꼬마가오리", (), {}),
-    "fly-3-moth": ("fly-솜나방", (), {}),
+    "bean": ("run-콩콩이", {}),
+    "snail": ("run-링달팽이", {(32, 104, 124): (70, 168, 200)}),
+    "boot": ("run-네모등딱지", {(40, 58, 112): (104, 134, 214)}),
+    "seed": ("fly-빙글씨앗", {}),
+    "ray": ("fly-꼬마가오리", {}),
+    "moth": ("fly-솜나방", {}),
 }
+
+
+def cutout(img: Image.Image) -> Image.Image:
+    """Without the background, also inside a ring, and without its shine on the edges."""
+    r, g, b = img.convert("RGB").split()
+    if img.convert("RGB").getpixel((3, 3))[1] > 128:   # green
+        much = ImageChops.subtract(g, ImageChops.lighter(r, b))
+        g = ImageChops.subtract(g, much)
+    else:
+        much = ImageChops.subtract(ImageChops.darker(r, b), g)
+        r, b = ImageChops.subtract(r, much), ImageChops.subtract(b, much)
+    return Image.merge("RGBA", (r, g, b, much.point(lambda v: 255 if v < 50 else max(0, 255 - (v - 50) * 2))))
 
 
 def lighten(img: Image.Image, colours: dict) -> Image.Image:
@@ -32,30 +48,111 @@ def lighten(img: Image.Image, colours: dict) -> Image.Image:
         # how close each pixel is to the old colour, fading out so the edges stay soft
         far = ImageChops.difference(rgb, Image.new("RGB", rgb.size, old)).split()
         far = ImageChops.lighter(ImageChops.lighter(far[0], far[1]), far[2])
-        near = far.point(lambda v: 255 if v <= 22 else max(0, round(255 * (1 - (v - 22) / 22))))
+        near = far.point(lambda v: 255 if v <= 24 else max(0, round(255 * (1 - (v - 24) / 20))))
         rgb.paste(Image.new("RGB", rgb.size, new), mask=near)
     rgb.putalpha(alpha)
     return rgb
 
 
 def rim(img: Image.Image, width: int) -> Image.Image:
-    out = Image.new("RGBA", (img.width + 2 * width, img.height + 2 * width))
-    out.paste(img, (width, width))
-    wide = out.getchannel("A").filter(ImageFilter.MaxFilter(2 * width + 1))
-    back = Image.new("RGBA", out.size, RIM)
-    back.putalpha(wide)
-    return Image.alpha_composite(back, out)
+    back = Image.new("RGBA", img.size, RIM)
+    back.putalpha(img.getchannel("A").filter(ImageFilter.MaxFilter(2 * width + 1)))
+    return Image.alpha_composite(back, img)
+
+
+def shifted(img: Image.Image, dx: int, dy: int) -> Image.Image:
+    out = Image.new("RGBA", img.size)
+    out.paste(img, (dx, dy))
+    return out
+
+
+def moved_onto(img: Image.Image, first: Image.Image) -> tuple[int, int]:
+    """How to move a drawing so that its body lies on the first one's: the legs and wings differ, the body does not."""
+    best = (0, 0)
+    for k, reach in ((8, 6), (2, 5)):   # roughly, then finely
+        size = first.width // k, first.height // k
+        flat = lambda i: Image.alpha_composite(Image.new("RGBA", i.size, (255, 0, 255, 255)), i).convert("RGB").resize(size)
+        a, b = flat(first), flat(img)
+
+        def unlike(at) -> int:
+            moved = Image.new("RGB", size, (255, 0, 255))
+            moved.paste(b, at)
+            return sum(i * n for i, n in enumerate(ImageChops.difference(a, moved).convert("L").histogram()))
+        x, y = round(best[0] / k), round(best[1] / k)
+        at = min(((x + i, y + j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)), key=unlike)
+        best = at[0] * k, at[1] * k
+    return best
+
+
+def pieces(sheet: Image.Image) -> list[Image.Image]:
+    """The 12 drawings, each alone on an empty sheet. They may reach over the lines between the cells, so what hangs
+    together stays together and belongs to the cell its middle is in."""
+    k = 4
+    small = sheet.getchannel("A").resize((sheet.width // k, sheet.height // k), Image.BOX)
+    w, h = small.size
+    todo = {i for i, v in enumerate(small.tobytes()) if v > 60}
+    masks = [Image.new("L", small.size) for _ in range(12)]
+    while todo:
+        group, edge = [], [todo.pop()]
+        while edge:
+            i = edge.pop()
+            group.append(i)
+            for j in (i - 1, i + 1, i - w, i + w):
+                if j in todo:
+                    todo.remove(j)
+                    edge.append(j)
+        if len(group) < 12:
+            continue   # a crumb
+        x, y = sum(i % w for i in group) / len(group), sum(i // w for i in group) / len(group)
+        mask = masks[min(2, int(3 * y / h)) * 4 + min(3, int(4 * x / w))]
+        for i in group:
+            mask.putpixel((i % w, i // w), 255)
+    out = []
+    for mask in masks:
+        one = sheet.copy()
+        near = mask.filter(ImageFilter.MaxFilter(3)).resize(sheet.size, Image.NEAREST)
+        one.putalpha(ImageChops.multiply(sheet.getchannel("A"), near))
+        out.append(one)
+    return out
+
+
+def frames(sheet: Image.Image, colours: dict) -> Image.Image:
+    sheet = cutout(sheet)
+    alone = pieces(sheet)
+    w, h = sheet.width // 4, sheet.height // 3
+    big = 2 * w
+    cells = []
+    for n in range(12):
+        x, y = n % 4 * w, n // 4 * h
+        cell = Image.new("RGBA", (big, big))
+        cell.paste(alone[n], ((big - w) // 2 - x, (big - h) // 2 - y))
+        if colours:
+            cell = rim(lighten(cell, colours), 3)
+        cells.append(cell)
+    cells[1:8] = [shifted(c, *moved_onto(c, cells[0])) for c in cells[1:8]]
+    around = cells[0].getbbox()
+    middle, feet = (around[0] + around[2]) // 2, max(c.getbbox()[3] for c in cells[:8])
+    for n in range(8, 12):   # lying on the ground, or hanging and turning around the middle
+        box = cells[n].getbbox()
+        cells[n] = shifted(cells[n], middle - (box[0] + box[2]) // 2, feet - box[3])
+    side = figure.CELL
+    row = Image.new("RGBA", (12 * side, side))
+    for n, cell in enumerate(cells):   # the middle of the first drawing and the ground at a fixed place in each cell
+        at = middle - side // 2, feet - figure.GROUND
+        box = cell.getbbox()
+        assert at[0] < box[0] and at[1] < box[1] and box[2] < at[0] + side, (n, box, at)
+        row.paste(cell.crop((*at, at[0] + side, at[1] + side)), (n * side, 0))
+    return row
 
 
 def main() -> None:
-    art.BUILT_IN.mkdir(exist_ok=True)
-    for source, (name, holes, colours) in PETS.items():
-        img = art.cutout(Image.open(ROOT / "design" / "pet-concepts" / f"{source}.png"), holes)
-        if colours:
-            img = rim(lighten(img, colours), 11)
-        img.thumbnail((art.WORK, art.WORK), Image.LANCZOS)
-        img.save(art.BUILT_IN / f"{name}.png", optimize=True)
-        print(name, img.size)
+    figure.FRAMES.mkdir(exist_ok=True)
+    for source, (name, colours) in PETS.items():
+        row = frames(Image.open(ROOT / "design" / "pet-motion" / f"{source}.png"), colours)
+        row.quantize(255, method=Image.Quantize.FASTOCTREE).save(figure.FRAMES / f"{name}.png", optimize=True)
+        first = row.crop((0, 0, figure.CELL, figure.CELL))
+        first.crop(first.getbbox()).save(art.BUILT_IN / f"{name}.png", optimize=True)
+        print(name)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ import pytest
 from peddy import sources
 from peddy.sources import Item
 from peddy.sources.ai_battery import AIBattery
+from peddy.sources.clock import Clock, hour_name
 
 NOW = datetime(2026, 12, 23, 1, 0, tzinfo=timezone.utc)
 
@@ -86,3 +87,27 @@ def test_a_source_that_fails_does_not_stop_the_others():
             return [Item("Good", ("hello",), 0.5)]
     assert [(i.title, i.lines) for i in sources.read_all((Bad(), Good()))] == [
         ("Bad", ("값을 읽지 못했어요",)), ("Good", ("hello",))]
+
+
+def test_the_clock():
+    assert Clock().read(datetime(2026, 12, 23, 15, 5))[0].lines == ("12월 23일 수요일 오후 3:05",)
+    assert [hour_name(h) for h in (0, 9, 12, 23)] == ["밤 12시", "오전 9시", "낮 12시", "오후 11시"]
+
+
+def test_usage_is_news_only_when_it_changes_or_is_soon_full_again(tmp_path):
+    source = AIBattery(tmp_path)
+
+    def at(minute, five, week=0.8):
+        now = datetime(2026, 12, 23, 10, minute, tzinfo=timezone.utc)
+        (tmp_path / "claude-usage.json").write_text(json.dumps({"at": now.isoformat(), "windows": [
+            {"window": "5h", "remaining": five, "resets_at": "2026-12-23T10:40:00Z"},
+            {"window": "weekly", "remaining": week, "resets_at": "2026-12-27T10:40:00Z"}]}), "utf-8")
+        return [line for item in source.news(now) for line in item.lines]
+    assert at(0, 0.5) == []                 # the first reading
+    assert at(1, 0.5) == [] and at(2, 0.501) == []
+    assert at(3, 0.49) == ["5시간 49% 남음 · 37분 뒤 초기화"]
+    assert at(29, 0.49) == []
+    assert at(31, 0.49) == ["5시간 49% 남음 · 9분 뒤 초기화"]
+    assert at(32, 0.49) == []
+    assert at(41, 0.49) == ["5시간 100% 남음"]   # full again
+    assert at(42, 0.49) == []
