@@ -44,7 +44,7 @@ def read_name(stem: str) -> tuple[str, bool]:
 
 
 def catalog(folders: tuple[Path, ...] | None = None) -> dict[str, Pet]:
-    """{name: Pet}, the app's own first, runners before flyers."""
+    """{name: Pet}, the app's own first: the default one, then runners before flyers."""
     found: dict[str, Pet] = {}
     for folder in folders or (BUILT_IN, OWN):
         pets = []
@@ -54,7 +54,7 @@ def catalog(folders: tuple[Path, ...] | None = None) -> dict[str, Pet]:
                     pets.append(Pet(*read_name(f.stem), f, f.stat().st_mtime_ns))
         except OSError:
             pass  # no such folder, or a file that went away meanwhile
-        for pet in sorted(pets, key=lambda p: (p.flies, p.name)):
+        for pet in sorted(pets, key=lambda p: (p.name != DEFAULT, p.flies, p.name)):
             found[pet.name] = pet
     return found
 
