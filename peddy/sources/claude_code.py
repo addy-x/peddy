@@ -15,9 +15,28 @@ LONGEST = 600            # letters of an answer that are shown
 MOST = 4 * 1024 * 1024   # bytes read at once; what is older is skipped
 
 
+RULE = re.compile(r"\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*")   # the line under the head of a table
+
+
+def tables(text: str) -> str:
+    """Rows of Markdown tables become lines with a tab between two cells."""
+    lines, out, inside = text.split("\n"), [], False
+    for n, line in enumerate(lines):
+        below = lines[n + 1] if n + 1 < len(lines) else ""
+        head = not inside and "|" in line and "|" in below and RULE.fullmatch(below)
+        if inside and "|" in line and RULE.fullmatch(line):
+            continue
+        inside = bool(head) or inside and "|" in line
+        if inside:
+            cells = re.split(r"(?<!\\)\|", re.sub(r"^\||(?<!\\)\|$", "", line.strip()))
+            line = "\t".join(c.strip().replace("\\|", "|") or "–" for c in cells)
+        out.append(line)
+    return "\n".join(out)
+
+
 def readable(text: str) -> str:
-    """An answer without Markdown and code."""
-    text = re.sub(r"```.*?(```|$)", " ", text, flags=re.S)
+    """An answer without Markdown and code; see `tables`."""
+    text = tables(re.sub(r"```.*?(```|$)", " ", text, flags=re.S))
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
     text = re.sub(r"^\s*(#+|[-*>]|\d+\.)\s+", "", text, flags=re.M)
     return re.sub(r"\s*\n\s*", "\n", re.sub(r"[*`]|__", "", text)).strip()
@@ -25,7 +44,8 @@ def readable(text: str) -> str:
 
 def plain(text: str) -> str:
     """Its beginning on one line."""
-    text = " ".join(readable(text).split())
+    text = re.sub(r"(\t[^\n]*)\n(?=[^\n]*\t)", r"\1 / ", readable(text)).replace("\t", " · ")   # / between two rows
+    text = " ".join(text.split())
     return text if len(text) <= LONGEST else text[:LONGEST].rsplit(" ", 1)[0] + "…"
 
 

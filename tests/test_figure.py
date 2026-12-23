@@ -32,20 +32,20 @@ def test_nothing_is_cut_off_at_the_edge(name, dot):
 
 def test_the_drawings_of_one_round_lie_on_each_other():
     """The body must not jump about: the feet of runners reach the same ground."""
-    for name in ("콩콩이", "링달팽이", "네모등딱지"):
+    for name in ("Bonk", "Donut", "Tank"):
         f = figure.Figure(PETS[name], 60, 42)
         low = [f.picture("move", k / 8).getchannel("A").getbbox()[3] for k in range(8)]
         assert max(low) - min(low) <= 7, name
 
 
 def test_dots_are_square_and_have_hard_edges():
-    img = figure.Figure(PETS["솜나방"], 60, 42, dot=2).picture()
+    img = figure.Figure(PETS["Mochi"], 60, 42, dot=2).picture()
     assert set(img.getchannel("A").tobytes()) == {0, 255}
     assert img.tobytes() == img.resize((img.width // 2, img.height // 2), Image.NEAREST).resize(img.size, Image.NEAREST).tobytes()
 
 
 def test_colours_change_the_main_colour_only():
-    pet = PETS["꼬마가오리"]
+    pet = PETS["Manto"]
     plain = art.load(pet)
     for name, hue in figure.COLOURS.items():
         got = figure.main_hue(figure.recolour(plain, hue)) * 360 / 256

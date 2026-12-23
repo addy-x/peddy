@@ -14,11 +14,15 @@ import threading
 import tkinter as tk
 import tkinter.font as tkfont
 from ctypes import wintypes
+from pathlib import Path
 from datetime import datetime
+
+from PIL import Image, ImageDraw, ImageFont
 
 from . import art, autostart, figure, pet, sources, store, theme
 from .bubble import Line
 from .sources.clock import hour_name
+from .win import bitmap
 
 APP_NAME = "Peddy"
 READ_MS = 3000   # how often the sources and the picture folder are read
@@ -31,6 +35,8 @@ COLOURS = (PLAIN, *figure.COLOURS, SHIFTING)
 log = logging.getLogger("peddy")
 
 # in the tray menu -> times the usual speed
+FOLDER = "캐릭터 그림 폴더 열기…"
+MENU_PET = 26    # size of the pictures in the character menu
 PACES = {"아주 느리게": 0.5, "느리게": 0.7, "보통": 1, "빠르게": 1.5, "아주 빠르게": 2}
 
 
@@ -139,6 +145,8 @@ class App:
     def pet_name(self) -> str:
         """The picked character, or the default one if its picture is gone."""
         name = self.settings.get("pet")
+        if name not in self.pets and isinstance(name, str):
+            name = art.OLD_NAMES.get(name)
         return name if name in self.pets else art.DEFAULT
 
     def on(self, name: str) -> bool:
@@ -260,17 +268,75 @@ def tray_image(app: App):
         return art.icon(art.catalog((art.BUILT_IN,))[art.DEFAULT], 64)
 
 
+def menu_line(text: str, names: list[str], picture: Image.Image | None, picked: bool, font, colour: tuple[int, int, int],
+              gap: int) -> Image.Image:
+    """A line of the character menu: a dot if it is the picked one, the name, and right of the longest name the picture."""
+    side = picture.height if picture else 0
+    at = round(max(map(font.getlength, names))) + 2 * gap
+    wide = max(at + side, gap + round(max(font.getlength(text), font.getlength(FOLDER))) + 1)    # the same for all lines
+    line = Image.new("RGBA", (wide, max(side, font.size + gap // 2)))
+    if picture:
+        line.paste(picture, (at, (line.height - side) // 2))
+    if picked:   # drawn larger and made smaller, so it is round
+        r = max(2, font.size // 5)
+        dot = Image.new("L", (16 * r, 16 * r))
+        ImageDraw.Draw(dot).ellipse((0, 0, 16 * r - 1, 16 * r - 1), fill=255)
+        line.paste(colour, (r, line.height // 2 - r), dot.resize((2 * r, 2 * r), Image.LANCZOS))
+    ImageDraw.Draw(line).text((gap, line.height / 2), text, font=font, fill=colour, anchor="lm")
+    return line
+
+
+def tray_icon(app: App, *args):
+    """A pystray.Icon whose menu has a picture right of the name in every item that has a `pet` (None for a
+    line without one). Windows itself puts pictures only on the left, and drops the dot of the picked item for them,
+    so the whole line is one picture."""
+    import pystray
+    from pystray._util import win32 as w
+    kept: dict[tuple, int] = {}     # what was drawn, for as long as Peddy runs
+    fonts = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Fonts"
+
+    def line(text: str, name: str | None, picked: bool) -> int:
+        pet, hue, names = app.pets.get(name), None if app.colour() == SHIFTING else app.hue(), tuple(app.pets)
+        key = text, pet, hue, picked, names
+        if key not in kept:
+            try:
+                picture = figure.recolour(art.icon(pet, app.px(MENU_PET)), hue) if pet else None
+            except (OSError, ValueError):
+                picture = None      # the name alone will do
+            c = ctypes.windll.user32.GetSysColor(7)      # of text in menus
+            font = ImageFont.truetype(str(fonts / "malgun.ttf"), app.px(12))
+            kept[key] = bitmap(menu_line(text, list(names), picture, picked, font,
+                                         (c & 255, c >> 8 & 255, c >> 16 & 255), app.px(18)))
+        return kept[key]
+
+    class Icon(pystray.Icon):
+        def _create_menu_item(self, descriptor, callbacks):
+            item = super()._create_menu_item(descriptor, callbacks)
+            if hasattr(descriptor, "pet"):
+                try:
+                    item.hbmpItem = line(descriptor.text, descriptor.pet, bool(descriptor.checked))
+                    item.fMask = item.fMask & ~w.MIIM_STRING | w.MIIM_BITMAP
+                except OSError:     # no such font, or no bitmap: the usual item with the name
+                    log.exception("menu picture")
+            return item
+    return Icon(*args)
+
+
 def run_tray(app: App):
     import pystray
 
     def pet_item(name: str):
-        return pystray.MenuItem(name, lambda i, it: app.call(lambda: app.pick_pet(name)),
+        item = pystray.MenuItem(name, lambda i, it: app.call(lambda: app.pick_pet(name)),
                                 checked=lambda it: app.pet_name() == name, radio=True)
+        item.pet = name
+        return item
 
     def pet_items():  # asked again at every update of the menu, so new pictures show up
         yield from map(pet_item, list(app.pets))
         yield pystray.Menu.SEPARATOR
-        yield pystray.MenuItem("캐릭터 그림 폴더 열기…", lambda i, it: app.call(app.open_folder))
+        folder = pystray.MenuItem(FOLDER, lambda i, it: app.call(app.open_folder))
+        folder.pet = None
+        yield folder
 
     def colour_item(name: str):
         return pystray.MenuItem(name, lambda i, it: app.call(lambda: app.pick_colour(name)),
@@ -309,7 +375,7 @@ def run_tray(app: App):
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("종료", lambda i, it: app.call(app.quit)),
     )
-    icon = pystray.Icon("peddy", tray_image(app), APP_NAME, menu)
+    icon = tray_icon(app, "peddy", tray_image(app), APP_NAME, menu)
 
     def update() -> None:
         icon.icon = tray_image(app)

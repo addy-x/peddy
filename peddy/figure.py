@@ -16,10 +16,10 @@ FRAMES = Path(__file__).parent / "frames"
 CELL, GROUND = 340, 300       # size of one drawing in the row, and where the ground is in it
 ROUND = 8                     # the first drawings: one round of running or flying
 SLEEP, HELD, TRICK = (8, 9), 10, 11
-STAND = {"콩콩이": 1, "링달팽이": 1, "네모등딱지": 1}   # the drawing with its feet on the ground
-BEATS = {"꼬마가오리": 1.1, "빙글씨앗": 2.4, "솜나방": 3.0}   # rounds a second of the wings
+STAND = {"Bonk": 1, "Donut": 1, "Tank": 1}   # the drawing with its feet on the ground
+BEATS = {"Manto": 1.1, "Twirl": 2.4, "Mochi": 3.0}   # rounds a second of the wings
 # how wide a pet is from the front, of its width from the side; the round ones hardly change
-THICK = {"빙글씨앗": 0.94, "솜나방": 0.88, "콩콩이": 0.88, "꼬마가오리": 0.8}
+THICK = {"Twirl": 0.94, "Mochi": 0.88, "Bonk": 0.88, "Manto": 0.8}
 MELT = 0.3                   # while it turns, below this both sides show through each other
 DOT = 2                       # how large a dot is, at 100 % scaling
 # picked colour -> hue in degrees that the pet's main colour gets

@@ -1,5 +1,6 @@
 import json
 
+from peddy.bubble import columns
 from peddy.sources.claude_code import CLAUDE, LONGEST, ClaudeAnswers, plain, readable
 
 
@@ -44,3 +45,14 @@ def test_plain_text():
     assert readable("## 결과\n\n- **하나**\n- 둘") == "결과\n하나\n둘"
     long = plain("단어 " * LONGEST)
     assert len(long) <= LONGEST + 1 and long.endswith("…")
+
+
+def test_tables():
+    said = "앞\n\n| 하는 일 | 개수 |\n|---|:-:|\n| **화면** | 3 |\n| a \\| b | |\n\n뒤 a | b"
+    assert readable(said) == "앞\n하는 일\t개수\n화면\t3\na | b\t–\n뒤 a | b"
+    assert plain(said) == "앞 하는 일 · 개수 / 화면 · 3 / a | b · – 뒤 a | b"
+
+
+def test_columns_fit():
+    assert columns([50, 60], 200) == [50, 60]
+    assert columns([50, 400, 300], 350) == [50, 150, 150]

@@ -3,6 +3,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image, ImageFont
 
 from peddy import app, art, pet, sources, store
 
@@ -30,13 +31,18 @@ def test_hiding_picking_and_showing(make):
     a.apply_pet()                # shown from the first start
     a.set_shown(False)
     assert a.closed == [art.DEFAULT] and a.pet is None
-    a.pick_pet("솜나방")
-    assert a.opened == [art.DEFAULT, "솜나방"]
-    assert json.loads(store.SETTINGS.read_text("utf-8")) == {"shown": True, "pet": "솜나방"}
+    a.pick_pet("Mochi")
+    assert a.opened == [art.DEFAULT, "Mochi"]
+    assert json.loads(store.SETTINGS.read_text("utf-8")) == {"shown": True, "pet": "Mochi"}
 
 
 def test_a_picked_pet_whose_picture_is_gone(make):
     assert make({"pet": "불사조"}).pet_name() == make().pet_name() == art.DEFAULT
+
+
+def test_a_pet_picked_under_its_old_name(make):
+    assert make({"pet": "꼬마가오리"}).pet_name() == "Manto"
+    assert set(art.OLD_NAMES.values()) == set(art.catalog((art.BUILT_IN,)))
 
 
 def test_a_bad_picture_hides_the_pet_and_says_so(make, monkeypatch):
@@ -60,7 +66,7 @@ def test_reading_goes_on_after_an_error(make, monkeypatch):
 
 
 def test_the_tray_icon_is_the_pet(make):
-    a = make({"pet": "솜나방"})
+    a = make({"pet": "Mochi"})
     assert app.tray_image(a).size == (64, 64)
     assert app.tray_image(a).tobytes() != app.tray_image(make()).tobytes()
 
@@ -104,3 +110,15 @@ def test_the_paces_are_kept_and_an_unknown_one_is_the_usual(monkeypatch):
     assert a.pace("pet_pace") == a.pace("text_pace") == 1
     a.pick_pace("text_pace", "느리게")
     assert a.pace("text_pace") < 1 == a.pace("pet_pace")
+
+
+def test_a_line_of_the_character_menu():
+    font = ImageFont.load_default(12)
+    picture = Image.new("RGBA", (26, 26), "red")
+    a, b = (app.menu_line(n, ["Manto", "Bo"], picture, n == "Bo", font, (0, 0, 0), 18) for n in ("Manto", "Bo"))
+    assert a.size == b.size
+    at = round(font.getlength("Manto")) + 36 + 13
+    assert a.getpixel((at, 13)) == b.getpixel((at, 13)) == (255, 0, 0, 255)
+    left = (0, 0, 14, a.height)
+    assert not a.crop(left).getbbox() and b.crop(left).getbbox()   # the dot of the picked one
+    assert app.menu_line("A longer line", ["Bo"], None, False, font, (0, 0, 0), 18).width > 60

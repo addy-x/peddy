@@ -20,12 +20,12 @@ RIM = (236, 241, 246)
 # sheet -> (picture, {dark colour: lighter one}). The dark ones got lost on a dark background; they also get a thin
 # light rim, because their outline is as dark
 PETS = {
-    "bean": ("run-콩콩이", {}),
-    "snail": ("run-링달팽이", {(32, 104, 124): (70, 168, 200)}),
-    "boot": ("run-네모등딱지", {(40, 58, 112): (104, 134, 214)}),
-    "seed": ("fly-빙글씨앗", {}),
-    "ray": ("fly-꼬마가오리", {}),
-    "moth": ("fly-솜나방", {}),
+    "bean": ("run-Bonk", {}),
+    "snail": ("run-Donut", {(32, 104, 124): (70, 168, 200)}),
+    "boot": ("run-Tank", {(40, 58, 112): (104, 134, 214)}),
+    "seed": ("fly-Twirl", {}),
+    "ray": ("fly-Manto", {}),
+    "moth": ("fly-Mochi", {}),
 }
 
 

@@ -19,7 +19,10 @@ from . import store
 BUILT_IN = Path(__file__).parent / "pets"
 OWN = store.PETS
 TYPES = (".png", ".webp", ".jpg", ".jpeg")
-DEFAULT = "링달팽이"
+DEFAULT = "Donut"
+# their names until 0.2, which may still be in the settings
+OLD_NAMES = {"콩콩이": "Bonk", "링달팽이": "Donut", "네모등딱지": "Tank",
+             "빙글씨앗": "Twirl", "꼬마가오리": "Manto", "솜나방": "Mochi"}
 WORK = 256           # pictures are prepared at this size, then shrunk to the taskbar
 BACKGROUND = 200     # how far (r + g + b) from the corner's colour still counts as background
 

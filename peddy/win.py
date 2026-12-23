@@ -134,3 +134,21 @@ def pixels(img: Image.Image) -> bytes:
     """What UpdateLayeredWindow takes: blue, green, red, alpha, with the colours multiplied by alpha."""
     r, g, b, a = img.convert("RGBa").split()
     return Image.merge("RGBA", (b, g, r, a)).tobytes()
+
+
+def bitmap(img: Image.Image) -> int:
+    """A Windows bitmap with see-through parts, e.g. for a menu. It stays until DeleteObject."""
+    class Header(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("width", wintypes.LONG), ("height", wintypes.LONG),
+                    ("planes", wintypes.WORD), ("bits", wintypes.WORD), ("rest", wintypes.DWORD * 6)]
+    g = ctypes.WinDLL("gdi32")      # an own one, so its types do not get in the way of others
+    g.CreateDIBSection.restype = wintypes.HBITMAP
+    g.CreateDIBSection.argtypes = [wintypes.HDC, ctypes.POINTER(Header), wintypes.UINT,
+                                   ctypes.POINTER(ctypes.c_void_p), wintypes.HANDLE, wintypes.DWORD]
+    header, bits = Header(ctypes.sizeof(Header), img.width, -img.height, 1, 32), ctypes.c_void_p()
+    handle = g.CreateDIBSection(None, ctypes.byref(header), 0, ctypes.byref(bits), None, 0)
+    if not handle:
+        raise OSError("no bitmap")
+    data = pixels(img)
+    ctypes.memmove(bits, data, len(data))
+    return handle

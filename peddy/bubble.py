@@ -4,7 +4,9 @@ from __future__ import annotations
 import logging
 import os
 import tkinter as tk
+import tkinter.font as tkfont
 from dataclasses import dataclass, replace
+from itertools import groupby
 
 from .motion import speed
 from .sources.base import Item
@@ -58,6 +60,15 @@ def window(app) -> tuple[tk.Toplevel, tk.Canvas]:
     return top, cv
 
 
+def columns(need: list[int], wide: int) -> list[int]:
+    """How wide each column gets: what it needs, or if that is too much, the widest ones share what is left."""
+    widths, left = list(need), wide
+    for done, k in enumerate(sorted(range(len(need)), key=need.__getitem__)):
+        widths[k] = max(1, min(need[k], left // (len(need) - done)))
+        left -= widths[k]
+    return widths
+
+
 def balloon(cv: tk.Canvas, app, width: int, height: int, tip: int) -> None:
     """The shape behind what is on the canvas, with its point at `tip`."""
     p, t = app.px, app.theme
@@ -102,9 +113,10 @@ class Bubble:
             cv.create_text(pad, y, text=item.title, anchor="nw", font=app.font_b, fill=item.colour[t.dark], tags=f"item{n}")
             y += p(18)
             for line in item.lines:
-                text = cv.create_text(pad, y, text=line, anchor="nw", font=app.font_s, fill=t.text, width=wide, tags=f"item{n}")
                 if self.full:
-                    self.fit(text, line, o.area[3] - o.area[1] - p(150))
+                    y = self.whole(line, pad, y, wide, y + o.area[3] - o.area[1] - p(150), f"item{n}")
+                    continue
+                text = cv.create_text(pad, y, text=line, anchor="nw", font=app.font_s, fill=t.text, width=wide, tags=f"item{n}")
                 y = max(y + p(16), cv.bbox(text)[3])
             if item.opens:   # the click also closes the bubble
                 cv.tag_bind(f"item{n}", "<ButtonPress-1>", lambda e, what=item.opens: start(what))
@@ -117,6 +129,45 @@ class Bubble:
         x, top = clamp(o.x - width // 2, o.head - p(6) - height - tail, width, height + tail, o.area)
         balloon(cv, app, width, height, max(p(18), min(o.x - x, width - p(18))))
         self.top.geometry(f"{width}x{height + tail}+{x}+{top}")
+
+    def whole(self, answer: str, x: int, y: int, wide: int, lowest_y: int, tag: str) -> int:
+        """All of an answer: text, and tables with their columns in line. Returns where it ends."""
+        app, cv = self.owner.app, self.cv
+        whole = True
+        for table, lines in groupby(answer.split("\n"), lambda line: "\t" in line):
+            if not whole or lowest_y - y < app.px(32):
+                cv.create_text(x, y, text="…", anchor="nw", font=app.font_s, fill=app.theme.text, tags=tag)
+                return y + app.px(16)
+            if table:
+                y, whole = self.table([line.split("\t") for line in lines], x, y + app.px(4), wide, lowest_y, tag)
+                y += app.px(4)
+                continue
+            text = "\n".join(lines)
+            shown = cv.create_text(x, y, text=text, anchor="nw", font=app.font_s, fill=app.theme.text, width=wide, tags=tag)
+            self.fit(shown, text, lowest_y - y)
+            y = max(y + app.px(16), cv.bbox(shown)[3])
+        return y
+
+    def table(self, rows: list[list[str]], x: int, y: int, wide: int, lowest_y: int, tag: str) -> tuple[int, bool]:
+        """Returns where it ends, and whether all rows had room."""
+        app, cv, gap = self.owner.app, self.cv, self.owner.app.px(14)
+        count = max(map(len, rows))
+        fonts = [tkfont.Font(root=app.root, font=f) for f in (app.font_b, app.font_s)]
+        need = [max(fonts[n > 0].measure(row[k]) for n, row in enumerate(rows) if k < len(row)) + 2 for k in range(count)]
+        widths = columns(need, wide - gap * (count - 1))
+        for n, row in enumerate(rows):
+            if lowest_y - y < app.px(32):
+                return y, False
+            at, end = x, y
+            for cell, width in zip(row, widths):
+                shown = cv.create_text(at, y, text=cell, anchor="nw", font=app.font_s if n else app.font_b,
+                                       fill=app.theme.text, width=width, tags=tag)
+                at, end = at + width + gap, max(end, cv.bbox(shown)[3])
+            y = end + app.px(3)
+            if n == 0:
+                cv.create_line(x, y, x + sum(widths) + gap * (count - 1), y, fill=app.theme.border, tags=tag)
+                y += app.px(4)
+        return y, True
 
     def fit(self, text: int, line: str, high: int) -> None:
         """Leave out the end of an answer that is higher than the screen."""

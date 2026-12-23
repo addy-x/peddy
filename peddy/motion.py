@@ -69,7 +69,7 @@ def arch(u: float) -> float:
     return 4 * u * (1 - u)
 
 
-def _somersault(u: float) -> Act:       # 콩콩이: crouch, one roll in the air, land
+def _somersault(u: float) -> Act:       # Bonk: crouch, one roll in the air, land
     if u < 0.2:
         return Act(high=1 - 0.25 * ease(u / 0.2))
     if u > 0.85:
@@ -78,11 +78,11 @@ def _somersault(u: float) -> Act:       # 콩콩이: crouch, one roll in the air
     return Act(spin=360 * ease(v), up=arch(v), pace=70, posed=0.12 < v < 0.88)
 
 
-def _wheel(u: float) -> Act:            # 링달팽이: rolls away on its shell, twice round
+def _wheel(u: float) -> Act:            # Donut: rolls away on its shell, twice round
     return Act(spin=720 * ease(u), pace=190 * arch(u), posed=0.1 < u < 0.9)
 
 
-def _hide(u: float) -> Act:             # 네모등딱지: ducks under its shell, trembles, pops up
+def _hide(u: float) -> Act:             # Tank: ducks under its shell, trembles, pops up
     if u < 0.75:
         down = ease(min(1, u / 0.1))
         return Act(high=1 - 0.12 * down, spin=4 * math.sin(u * 70) * down, posed=u > 0.06)
@@ -90,7 +90,7 @@ def _hide(u: float) -> Act:             # 네모등딱지: ducks under its shell
     return Act(high=0.88 + 0.12 * min(1, v * 3) + 0.1 * arch(v), up=0.7 * arch(v))
 
 
-def _loop(u: float) -> Act:             # 꼬마가오리: a loop like a roller coaster's, slow at the top and fast below
+def _loop(u: float) -> Act:             # Manto: a loop like a roller coaster's, slow at the top and fast below
     def at(u: float) -> tuple[float, float]:
         turn = 2 * math.pi * (u + 0.08 * math.sin(2 * math.pi * u))
         return LOOP_ON * u + 1.8 * LOOP * math.sin(turn), LOOP * (1 - math.cos(turn))
@@ -101,11 +101,11 @@ def _loop(u: float) -> Act:             # 꼬마가오리: a loop like a roller 
     return Act(spin=-nose, along=x, rise=y, beats=0.6)
 
 
-def _pirouette(u: float) -> Act:        # 빙글씨앗: three turns on the spot, rising with a fast propeller
+def _pirouette(u: float) -> Act:        # Twirl: three turns on the spot, rising with a fast propeller
     return Act(turn=math.cos(6 * math.pi * ease(u)), up=arch(u), beats=4, posed=0.15 < u < 0.85)
 
 
-def _dance(u: float) -> Act:            # 솜나방: sways to and fro
+def _dance(u: float) -> Act:            # Mochi: sways to and fro
     return Act(spin=20 * math.sin(6 * math.pi * u) * arch(u), up=abs(math.sin(4 * math.pi * u)) * 0.8, beats=3, posed=0.08 < u < 0.92)
 
 
@@ -113,8 +113,8 @@ def _jump(u: float) -> Act:             # any other picture
     return Act(up=abs(math.sin(2 * math.pi * u)), high=1 + 0.08 * math.sin(4 * math.pi * u))
 
 
-TRICKS = {"콩콩이": Trick(1.3, _somersault), "링달팽이": Trick(2.0, _wheel), "네모등딱지": Trick(2.6, _hide),
-          "꼬마가오리": Trick(2.4, _loop), "빙글씨앗": Trick(2.2, _pirouette), "솜나방": Trick(2.4, _dance)}
+TRICKS = {"Bonk": Trick(1.3, _somersault), "Donut": Trick(2.0, _wheel), "Tank": Trick(2.6, _hide),
+          "Manto": Trick(2.4, _loop), "Twirl": Trick(2.2, _pirouette), "Mochi": Trick(2.4, _dance)}
 JUMP = Trick(1.0, _jump)
 
 

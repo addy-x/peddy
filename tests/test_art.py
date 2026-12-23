@@ -8,7 +8,7 @@ from peddy import art
 def test_the_six_built_in_pets():
     pets = art.catalog((art.BUILT_IN,))
     assert {n: p.flies for n, p in pets.items()} == {
-        "콩콩이": False, "링달팽이": False, "네모등딱지": False, "빙글씨앗": True, "꼬마가오리": True, "솜나방": True}
+        "Bonk": False, "Donut": False, "Tank": False, "Twirl": True, "Manto": True, "Mochi": True}
     assert art.DEFAULT in pets
     for p in pets.values():
         img = art.load(p)
@@ -24,8 +24,8 @@ def test_a_picture_in_the_folder_is_a_new_pet(tmp_path):
 
 
 def test_your_own_picture_replaces_one_with_the_same_name(tmp_path):
-    (tmp_path / "fly-콩콩이.png").write_bytes(b"x")
-    assert art.catalog((art.BUILT_IN, tmp_path))["콩콩이"].path.parent == tmp_path
+    (tmp_path / "fly-Bonk.png").write_bytes(b"x")
+    assert art.catalog((art.BUILT_IN, tmp_path))["Bonk"].path.parent == tmp_path
 
 
 def test_background_goes_but_white_inside_stays():

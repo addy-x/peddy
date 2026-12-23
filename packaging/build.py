@@ -1,10 +1,12 @@
-"""Build dist/Peddy/Peddy.exe with PyInstaller.
+"""Build dist/Peddy/Peddy.exe with PyInstaller, and dist/Peddy-Setup.exe (also as a zip), which installs it.
 
   .venv/Scripts/python.exe -m pip install -r requirements.txt pyinstaller
   .venv/Scripts/python.exe packaging/build.py
 """
 import os
+import shutil
 import sys
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,6 +46,23 @@ def main() -> None:
         "--add-data", f"{ROOT / 'peddy' / 'frames'}{os.pathsep}peddy/frames",
         "--distpath", str(ROOT / "dist"), "--workpath", str(BUILD), "--specpath", str(BUILD),
     ])
+    setup_file(VERSION_INFO.format(t=parts, n="Peddy-Setup", v=__version__), icon)
+
+
+def setup_file(info_text: str, icon: Path) -> None:
+    """dist/Peddy-Setup.exe: the app and install.ps1 in one file, and the same in a zip."""
+    name = "Peddy-Setup"
+    payload = shutil.make_archive(str(BUILD / "payload"), "zip", ROOT / "dist" / NAME)
+    info = BUILD / "setup-version.txt"
+    info.write_text(info_text, encoding="utf-8")
+    PyInstaller.__main__.run([
+        str(ROOT / "packaging" / "setup_main.py"), "--name", name, "--noconfirm", "--clean",
+        "--onefile", "--windowed", "--icon", str(icon), "--version-file", str(info), "--paths", str(ROOT),
+        "--add-data", f"{payload}{os.pathsep}.", "--add-data", f"{ROOT / 'packaging' / 'install.ps1'}{os.pathsep}.",
+        "--distpath", str(ROOT / "dist"), "--workpath", str(BUILD), "--specpath", str(BUILD),
+    ])
+    with zipfile.ZipFile(ROOT / "dist" / f"{name}.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(ROOT / "dist" / f"{name}.exe", f"{name}.exe")
 
 
 if __name__ == "__main__":

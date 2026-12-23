@@ -52,13 +52,13 @@ def test_it_looks_where_it_goes(flies):
 @pytest.mark.parametrize("name", [*TRICKS, None])
 def test_a_trick_ends_as_it_began_and_stays_on_the_taskbar(name):
     trick = TRICKS.get(name, JUMP)
-    m = Motion(name in ("꼬마가오리", "빙글씨앗", "솜나방"), 1500, trick, rng=random.Random(1))
+    m = Motion(name in ("Manto", "Twirl", "Mochi"), 1500, trick, rng=random.Random(1))
     run(m, 0.4)
     m.do_trick()
     poses = run(m, trick.seconds - 2 * DT)
-    assert m.trick_u is not None and all(0 <= p.up <= (2 * ROOM if name != "꼬마가오리" else 2 * LOOP + ROOM) for p in poses)
+    assert m.trick_u is not None and all(0 <= p.up <= (2 * ROOM if name != "Manto" else 2 * LOOP + ROOM) for p in poses)
     assert len({(p.lean, p.high, round(p.face, 1), round(p.up)) for p in poses}) > 8
-    assert name is None or name == "꼬마가오리" or any(p.look == "trick" for p in poses)
+    assert name is None or name == "Manto" or any(p.look == "trick" for p in poses)
     last = trick.at(0.999)
     assert last.spin % 360 < 2 or last.spin % 360 > 358
     assert abs(last.high - 1) < 0.02 and last.turn > 0.98 and last.up < 0.02
@@ -105,7 +105,7 @@ def test_put_elsewhere_it_comes_down_and_stays_near(flies):
 
 @pytest.mark.parametrize("look", [1, -1])
 def test_the_loop_is_a_way_through_the_air_with_the_nose_in_front(look):
-    m = Motion(True, 1500, TRICKS["꼬마가오리"], rng=random.Random(1))
+    m = Motion(True, 1500, TRICKS["Manto"], rng=random.Random(1))
     run(m, 0.4)
     m.face = look
     m.do_trick()

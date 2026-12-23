@@ -1,19 +1,19 @@
 # Peddy
 
-ADDY + PET. 작업 표시줄 위를 뛰어다니거나 날아다니는 작은 펫입니다. 모니터가 여러 대면 모든 작업 표시줄을 오갑니다. 누르면 다른 앱이 저장해 둔 소식을 말풍선으로 알려 줍니다. 지금은 [AI Battery](https://github.com/addy-x/ai-battery)의 Gemini·Claude 사용량을 읽습니다. Windows 전용입니다.
+ADDY + PET. 작업 표시줄 위를 뛰어다니거나 날아다니는 작은 펫입니다. 모니터가 여러 대면 모든 작업 표시줄을 오갑니다. 누르면 다른 앱이 저장해 둔 소식을 말풍선으로 알려 줍니다. 지금은 AI Battery(따로 만든 사용량 위젯)의 Gemini·Claude 사용량을 읽습니다. Windows 전용입니다.
 
 ## 쓰는 법
 
 - **말풍선**: 펫을 누르면 남은 사용량과 초기화 시각이 나옵니다. 8초(Claude 답변이 있으면 15초) 뒤나 다시 누르면 닫힙니다.
 - **사용량 알림**: 남은 %가 바뀌면 그 항목만 알리고, 초기화 10분 전에 한 번 더 알립니다.
 - **정각 알림**: 정각이 되면 재주를 부리고 시각을 알려 줍니다. 다른 때는 펫을 누르면 볼 수 있습니다.
-- **Claude 답변**: Claude Code가 하는 말을 띄웁니다(600자까지). 길면 전광판처럼 흘러갑니다. 펫을 우클릭하면 마지막 답변 전체가 큰 말풍선으로 나옵니다. 작업 중간에 하는 말도 나오고, 마지막 말은 펫을 누르면 다시 볼 수 있습니다. 말풍선의 Claude 답변을 누르면 Claude 앱이 앞으로 나옵니다. `~/.claude/projects`의 대화 기록을 읽기만 하고 어디에도 저장하거나 보내지 않습니다. 화면에 답변이 보이는 것이 싫으면 트레이 메뉴 "Claude 답변 보여 주기"를 끕니다.
+- **Claude 답변**: Claude Code가 하는 말을 띄웁니다(600자까지). 길면 전광판처럼 흘러갑니다. 펫을 우클릭하면 마지막 답변 전체가 큰 말풍선으로 나오고 표도 칸에 맞춰 보입니다. 작업 중간에 하는 말도 나오고, 마지막 말은 펫을 누르면 다시 볼 수 있습니다. 말풍선의 Claude 답변을 누르면 Claude 앱이 앞으로 나옵니다. `~/.claude/projects`의 대화 기록을 읽기만 하고 어디에도 저장하거나 보내지 않습니다. 화면에 답변이 보이는 것이 싫으면 트레이 메뉴 "Claude 답변 보여 주기"를 끕니다.
 - **옮기기**: 마우스로 끌어다 놓으면 한동안 그 근처에 머뭅니다.
 - **재주와 잠**: 캐릭터마다 재주가 하나씩 있습니다. 가끔 졸고, 3분 동안 컴퓨터를 쓰지 않으면 잡니다. 트레이 메뉴 "재주 부리기", "재우기"로 시킬 수도 있습니다.
 - **색과 모양**: 트레이 메뉴 "색"에서 색을 고르거나 저절로 바뀌게 하고, "모양"에서 도트로 바꿉니다.
 - **속도 고르기**: 트레이 메뉴 "펫 속도"와 "글자 흐르는 속도"에서 다섯 단계로 고릅니다. 글자 속도는 다음 말풍선부터 바뀝니다.
 - **속도**: 가장 적게 남은 값에 맞춰 느려지고 0%가 되면 멈춰서 쉽니다.
-- **캐릭터**: 트레이 메뉴 "캐릭터"에서 고릅니다. 콩콩이, 링달팽이, 네모등딱지는 뛰고 빙글씨앗, 꼬마가오리, 솜나방은 납니다.
+- **캐릭터**: 트레이 메뉴 "캐릭터"에서 그림을 보고 고릅니다. Bonk(콩), Donut(달팽이), Tank(등딱지 강아지)는 뛰고 Twirl(씨앗), Manto(가오리), Mochi(나방)는 납니다.
 - **내 그림 넣기**: "캐릭터 > 캐릭터 그림 폴더 열기…"로 연 폴더(`~/.peddy/pets`)에 그림을 넣으면 3초 안에 메뉴에 나타납니다. `run-말.png`는 뛰고 `fly-드래곤.png`는 납니다. 오른쪽을 보는 그림이어야 합니다. 배경이 투명한 PNG가 가장 깔끔하고, 단색 배경은 알아서 지웁니다(고리 가운데처럼 막힌 곳은 남습니다).
 - **숨기기**: 트레이 메뉴 "펫 보이기"를 끕니다. Peddy를 한 번 더 실행하면 다시 나옵니다. 전체 화면으로 쓰는 동안에는 저절로 숨습니다.
 - **자동 실행**: 설치하면 켜집니다. 트레이 메뉴 "Windows 시작 시 자동 실행"으로 끄고 켭니다.
@@ -22,11 +22,11 @@ ADDY + PET. 작업 표시줄 위를 뛰어다니거나 날아다니는 작은 �
 
 ## 설치
 
-빌드한 뒤 PowerShell에서 실행합니다. 관리자 권한은 필요 없고, 다시 실행하면 새 버전으로 바뀝니다. `%LOCALAPPDATA%\Programs\Peddy`에 설치됩니다.
+1. **[Peddy-Setup.zip 내려받기](https://github.com/addy-x/peddy/releases/latest/download/Peddy-Setup.zip)**를 눌러 받고 압축을 풉니다. (우클릭 > "압축 풀기")
+2. 안에 있는 `Peddy-Setup.exe`를 실행합니다. "Windows의 PC 보호" 창이 뜨면 "추가 정보 > 실행"을 누릅니다. 서명하지 않은 파일이라 나오는 안내입니다. 스마트 앱 컨트롤이 켜진 PC에서는 막힐 수 있습니다.
+3. "확인"을 누르면 설치되고, 끝나면 바로 켤 수 있습니다. 다음부터는 시작 메뉴에서 "Peddy"를 찾습니다.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File packaging\install.ps1
-```
+관리자 권한도 Python도 필요 없습니다(64비트 Windows). `%LOCALAPPDATA%\Programs\Peddy`에 설치되고, 새 버전도 같은 방법으로 덮어 설치합니다. 설치하면 로그인할 때 저절로 켜집니다.
 
 지울 때는 Windows 설정의 "설치된 앱"에서 Peddy를 제거합니다. `~/.peddy`의 설정과 내 그림은 남습니다.
 
@@ -37,7 +37,8 @@ py -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt pyinstaller pytest
 .venv\Scripts\python.exe -m peddy               # 소스에서 실행
 .venv\Scripts\python.exe -m pytest              # 테스트
-.venv\Scripts\python.exe packaging\build.py     # dist\Peddy\Peddy.exe
+.venv\Scripts\python.exe packaging\build.py     # dist\Peddy\Peddy.exe, dist\Peddy-Setup.exe와 zip
+powershell -ExecutionPolicy Bypass -File packaging\install.ps1   # 빌드한 것을 이 PC에 설치
 ```
 
 ## 다른 앱 붙이기

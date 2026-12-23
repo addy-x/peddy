@@ -1,7 +1,7 @@
 ﻿# Peddy를 이 사용자 계정에 설치하거나 지운다 (관리자 권한 필요 없음).
 #   powershell -ExecutionPolicy Bypass -File packaging\install.ps1
 #   powershell -ExecutionPolicy Bypass -File packaging\install.ps1 -Uninstall
-param([switch]$Uninstall)
+param([string]$Source, [switch]$Uninstall)   # Source: 설치 파일이 앱을 풀어 둔 폴더
 $ErrorActionPreference = 'Stop'
 
 $name = 'Peddy'
@@ -30,7 +30,7 @@ if ($Uninstall) {
     return
 }
 
-$built = Join-Path (Split-Path $PSScriptRoot) "dist\$name"
+$built = if ($Source) { $Source } else { Join-Path (Split-Path $PSScriptRoot) "dist\$name" }
 if (-not (Test-Path -LiteralPath "$built\$name.exe")) { throw "먼저 packaging\build.py로 빌드하세요: $built" }
 
 Remove-Files
