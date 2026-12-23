@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import zipfile
+from importlib import metadata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,7 +47,29 @@ def main() -> None:
         "--add-data", f"{ROOT / 'peddy' / 'frames'}{os.pathsep}peddy/frames",
         "--distpath", str(ROOT / "dist"), "--workpath", str(BUILD), "--specpath", str(BUILD),
     ])
+    licenses(ROOT / "dist" / NAME / "licenses")
     setup_file(VERSION_INFO.format(t=parts, n="Peddy-Setup", v=__version__), icon)
+
+
+def licenses(folder: Path) -> None:
+    """The licence of this app and of everything packed with it, next to the app. One that is missing stops the build."""
+    python = Path(sys.base_prefix)
+    found = {
+        "LICENSE.txt": ROOT / "LICENSE",
+        "THIRD_PARTY_NOTICES.md": ROOT / "THIRD_PARTY_NOTICES.md",
+        "Python-LICENSE.txt": python / "LICENSE.txt",
+        "Python-included-software.txt": python / "Doc" / "html" / "_sources" / "license.rst.txt",   # OpenSSL and others
+        "Tcl-Tk-license.terms.txt": python / "tcl" / "tk8.6" / "license.terms",
+    }
+    for name, package, file in (("pystray-COPYING.txt", "pystray", "COPYING"),
+                                ("pystray-COPYING.LGPL.txt", "pystray", "COPYING.LGPL"),
+                                ("Pillow-LICENSE.txt", "pillow", "LICENSE"), ("six-LICENSE.txt", "six", "LICENSE"),
+                                ("PyInstaller-COPYING.txt", "pyinstaller", "COPYING.txt")):
+        found[name] = next(Path(f.locate()) for f in metadata.files(package)
+                           if f.name == file and ".dist-info" in str(f))
+    folder.mkdir()
+    for name, source in found.items():
+        shutil.copyfile(source, folder / name)
 
 
 def setup_file(info_text: str, icon: Path) -> None:
