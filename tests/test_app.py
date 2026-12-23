@@ -40,6 +40,12 @@ def test_a_picked_pet_whose_picture_is_gone(make):
     assert make({"pet": "불사조"}).pet_name() == make().pet_name() == art.DEFAULT
 
 
+def test_manto_comes_first_and_a_picked_pet_stays(make):
+    a = make()
+    assert a.pet_name() == "Manto" and a.pets["Manto"].flies
+    assert make({"pet": "Donut"}).pet_name() == make({"pet": "링달팽이"}).pet_name() == "Donut"
+
+
 def test_a_pet_picked_under_its_old_name(make):
     assert make({"pet": "꼬마가오리"}).pet_name() == "Manto"
     assert set(art.OLD_NAMES.values()) <= set(art.catalog((art.BUILT_IN,)))

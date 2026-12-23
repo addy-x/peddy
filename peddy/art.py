@@ -19,7 +19,7 @@ from . import store
 BUILT_IN = Path(__file__).parent / "pets"
 OWN = store.PETS
 TYPES = (".png", ".webp", ".jpg", ".jpeg")
-DEFAULT = "Donut"
+DEFAULT = "Manto"
 # their names until 0.2, which may still be in the settings
 OLD_NAMES = {"콩콩이": "Bonk", "링달팽이": "Donut", "네모등딱지": "Tank",
              "빙글씨앗": "Twirl", "꼬마가오리": "Manto", "솜나방": "Mochi"}
