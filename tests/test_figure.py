@@ -1,5 +1,5 @@
 import pytest
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageFilter
 
 from peddy import art, figure
 from peddy.motion import TRICKS
@@ -76,3 +76,16 @@ def test_turning_round_keeps_its_body_and_has_no_jump(name):
     front = f.picture("stand", 0, 0)
     mirrored = front.transpose(Image.FLIP_LEFT_RIGHT)
     assert max(b for _, b in ImageChops.difference(front, mirrored).getextrema()) <= 3   # the same on both sides
+
+
+@pytest.mark.parametrize("name", PETS)
+def test_the_outline_is_dark_in_every_drawing(name):
+    """No light rim round a pet, but for the black cat, which would be lost on a dark taskbar without its lilac one."""
+    row = Image.open(figure.FRAMES / f"{PETS[name].path.stem}.png").convert("RGBA")
+    for n in range(row.width // figure.CELL):
+        cell = row.crop((n * figure.CELL, 0, (n + 1) * figure.CELL, figure.CELL))
+        solid = cell.getchannel("A").point(lambda v: 255 * (v > 200))
+        edge = ImageChops.subtract(solid, solid.filter(ImageFilter.MinFilter(5)))
+        counts = cell.convert("L").histogram(edge)
+        light = sum(counts[150:]) / sum(counts)
+        assert light > 0.5 if name == "Inky" else light < 0.35, (n, light)

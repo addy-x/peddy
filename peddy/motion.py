@@ -132,6 +132,20 @@ def _pounce(u: float) -> Act:           # Maple: ducks, wiggles, and dives at so
     return Act(up=arch(v), pace=150 * (1 - v * v), spin=(30 * (v - 0.4)) * ease(min(1, 6 * min(v, 1 - v))), posed=0.05 < v < 0.9)
 
 
+def _bask(u: float) -> Act:             # Yuzu: sits down with a fruit on its head and hums, hardly moving
+    still = ease(min(1, 6 * min(u, 1 - u)))
+    return Act(high=1 + 0.03 * math.sin(6 * math.pi * u) * still, spin=4 * math.sin(4 * math.pi * u) * still, posed=0.06 < u < 0.94)
+
+
+def _stretch(u: float) -> Act:          # Inky: a long stretch, trembling at its longest
+    far = ease(min(1, 4 * min(u, 1 - u)))
+    return Act(high=1 - 0.12 * far, spin=1.5 * math.sin(u * 90) * far * (0.4 < u < 0.7), posed=0.1 < u < 0.9)
+
+
+def _prance(u: float) -> Act:           # Coco: dances on its hind legs, a hop to each side
+    return Act(up=0.6 * abs(math.sin(4 * math.pi * u)), spin=12 * math.sin(4 * math.pi * u), posed=0.05 < u < 0.95)
+
+
 def _jump(u: float) -> Act:             # any other picture
     return Act(up=abs(math.sin(2 * math.pi * u)), high=1 + 0.08 * math.sin(4 * math.pi * u))
 
@@ -139,7 +153,8 @@ def _jump(u: float) -> Act:             # any other picture
 TRICKS = {"Bonk": Trick(1.3, _somersault), "Donut": Trick(2.0, _wheel), "Tank": Trick(2.6, _hide),
           "Manto": Trick(2.4, _loop), "Twirl": Trick(2.2, _pirouette), "Mochi": Trick(2.4, _dance),
           "Bloop": Trick(2.8, _puff), "Echo": Trick(1.8, _breach), "Zip": Trick(1.4, _somersault), "Lotl": Trick(1.8, _cheer),
-          "Maple": Trick(1.9, _pounce), "Nimbus": Trick(2.2, _wheel), "Pip": Trick(1.9, _slide)}
+          "Maple": Trick(1.9, _pounce), "Nimbus": Trick(2.2, _wheel), "Pip": Trick(1.9, _slide),
+          "Yuzu": Trick(3.0, _bask), "Inky": Trick(2.4, _stretch), "Coco": Trick(2.2, _prance)}
 JUMP = Trick(1.0, _jump)
 
 

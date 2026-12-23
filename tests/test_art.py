@@ -9,9 +9,10 @@ def test_the_built_in_pets():
     pets = art.catalog((art.BUILT_IN,))
     assert {n: p.flies for n, p in pets.items()} == {
         "Bonk": False, "Donut": False, "Tank": False, "Twirl": True, "Manto": True, "Mochi": True,
-        "Lotl": False, "Maple": False, "Nimbus": False, "Pip": False, "Echo": True}
+        "Lotl": False, "Maple": False, "Nimbus": False, "Pip": False, "Echo": True,
+        "Yuzu": False, "Inky": False, "Coco": False, "Bloop": True, "Zip": True}
     assert next(iter(pets)) == art.DEFAULT == "Manto"     # the menu shows them in this order
-    assert [n for n in pets][1:3] == ["Bonk", "Donut"]
+    assert [n for n in pets][1:3] == ["Bonk", "Coco"]
     for p in pets.values():
         img = art.load(p)
         corner = [img.getpixel(at)[3] for at in ((0, 0), (img.width - 1, 0))]

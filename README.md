@@ -4,11 +4,11 @@
 
 **[⬇ 설치 파일 내려받기 (Peddy-Setup.zip)](https://github.com/addy-x/peddy/releases/latest/download/Peddy-Setup.zip)** · [변경 기록](CHANGELOG.md) · [모든 버전](https://github.com/addy-x/peddy/releases)
 
-![Peddy의 캐릭터 11가지. 위는 날아다니는 Manto, Twirl, Mochi, Echo, 아래는 땅에서 다니는 Bonk, Donut, Tank, Lotl, Maple, Nimbus, Pip](docs/images/characters.png)
+![Peddy의 캐릭터 16가지. 위는 날아다니는 Manto, Twirl, Mochi, Echo, Bloop, Zip, 아래는 땅에서 다니는 Bonk, Donut, Tank, Lotl, Maple, Nimbus, Pip, Yuzu, Inky, Coco](docs/images/characters.png)
 
 | | |
 |---|---|
-| **캐릭터 11가지** | 가오리 Manto를 비롯해 나는 넷과 땅에서 다니는 일곱, 저마다 다른 재주, 내 그림도 넣기 |
+| **캐릭터 16가지** | 가오리 Manto를 비롯해 나는 여섯과 땅에서 다니는 열, 저마다 다른 재주, 내 그림도 넣기 |
 | **작업 표시줄이 놀이터** | 모니터가 여러 대면 모두 오가고, 마우스로 집어 옮기기 |
 | **시각 알림** | 누르면 날짜와 시각, 정각마다 재주와 함께 알림 |
 | **Claude Code 답변** | 새 답변을 말풍선으로, 우클릭하면 마지막 답변 전체 보기 |
@@ -16,6 +16,8 @@
 | **AI 사용량** ([AI Battery](https://github.com/addy-x/ai-battery) 필요) | Gemini·Claude의 남은 사용량과 초기화 시각 |
 
 마지막 줄만 AI Battery가 있어야 하고, 나머지는 Peddy만 설치하면 됩니다.
+
+> Bloop, Zip, Yuzu, Inky, Coco는 다음 버전에 들어갑니다. 지금 내려받는 0.5.0에는 나머지 11가지가 있습니다.
 
 ## 목차
 
@@ -205,7 +207,7 @@ AI Battery에서는 `~/.claude`의 `jam-usage.json`, `claude-usage.json`과 숨�
 
 ### 그림
 
-기본 캐릭터의 동작 그림은 Gemini가 그린 `design/pet-motion`의 원본으로 `packaging/make_pets.py`가 만듭니다. 처음 시안은 `design/pet-concepts`에 있습니다.
+기본 캐릭터의 동작 그림은 Gemini가 그린 `design/pet-motion`의 원본으로 `packaging/make_pets.py`가 만듭니다. Maple, Yuzu, Inky, Coco의 원본은 걷는 모습과 색 등을 손본 것입니다. 처음 시안은 `design/pet-concepts`에 있습니다.
 
 이 README의 그림은 앱의 그리기 코드에 예시 값을 넣어 만든 것입니다.
 

@@ -16,9 +16,7 @@ sys.path.insert(0, str(ROOT))
 
 from peddy import art, figure  # noqa: E402
 
-RIM = (236, 241, 246)
-# sheet -> (picture, {dark colour: lighter one}). The dark ones got lost on a dark background; they also get a thin
-# light rim, because their outline is as dark
+# sheet -> (picture, {dark colour: lighter one}). The dark ones got lost on a dark background
 PETS = {
     "bean": ("run-Bonk", {}),
     "snail": ("run-Donut", {(32, 104, 124): (70, 168, 200)}),
@@ -33,18 +31,26 @@ PETS = {
     "maple": ("run-Maple", {}),
     "nimbus": ("run-Nimbus", {}),
     "pip": ("run-Pip", {}),
+    "yuzu": ("run-Yuzu", {}),
+    "inky": ("run-Inky", {}),
+    "coco": ("run-Coco", {}),
 }
-LINES = {name: 4 for name in ("bloop", "echo", "zip", "lotl", "maple", "nimbus", "pip")}
+LINES = {name: 4 for name in ("bloop", "echo", "zip", "lotl", "maple", "nimbus", "pip", "yuzu", "inky", "coco")}
+# how much of the background's magenta is a colour of the pet itself: the black cat has a lilac outline
+OWN = {"inky": 30}
+# drawings with a light part that has no outline: the spinning propeller
+BARE = {"seed": (11,)}
+INK = (30, 22, 40)
 
 
-def cutout(img: Image.Image) -> Image.Image:
+def cutout(img: Image.Image, own: int = 0) -> Image.Image:
     """Without the background, also inside a ring, and without its shine on the edges."""
     r, g, b = img.convert("RGB").split()
     if img.convert("RGB").getpixel((3, 3))[1] > 128:   # green
         much = ImageChops.subtract(g, ImageChops.lighter(r, b))
         g = ImageChops.subtract(g, much)
     else:
-        much = ImageChops.subtract(ImageChops.darker(r, b), g)
+        much = ImageChops.subtract(ImageChops.darker(r, b), g).point(lambda v: max(0, v - own))
         r, b = ImageChops.subtract(r, much), ImageChops.subtract(b, much)
     return Image.merge("RGBA", (r, g, b, much.point(lambda v: 255 if v < 50 else max(0, 255 - (v - 50) * 2))))
 
@@ -62,9 +68,11 @@ def lighten(img: Image.Image, colours: dict) -> Image.Image:
     return rgb
 
 
-def rim(img: Image.Image, width: int) -> Image.Image:
-    back = Image.new("RGBA", img.size, RIM)
-    back.putalpha(img.getchannel("A").filter(ImageFilter.MaxFilter(2 * width + 1)))
+def outlined(img: Image.Image, width: int) -> Image.Image:
+    """With a dark line round its light parts, behind the drawing, so parts that have one keep it as it is."""
+    light = ImageChops.multiply(img.convert("L").point(lambda v: 255 * (v > 150)), img.getchannel("A").point(lambda v: 255 * (v > 128)))
+    back = Image.new("RGBA", img.size, INK)
+    back.putalpha(light.filter(ImageFilter.GaussianBlur(width)).point(lambda v: min(255, max(0, v - 16) * 14)))
     return Image.alpha_composite(back, img)
 
 
@@ -124,8 +132,8 @@ def pieces(sheet: Image.Image, lines: int) -> list[Image.Image]:
     return out
 
 
-def frames(sheet: Image.Image, colours: dict, lines: int = 3) -> Image.Image:
-    sheet = cutout(sheet)
+def frames(sheet: Image.Image, colours: dict, lines: int = 3, own: int = 0, bare: tuple = ()) -> Image.Image:
+    sheet = cutout(sheet, own)
     alone = pieces(sheet, lines)
     count = len(alone)
     w, h = sheet.width // 4, sheet.height // lines
@@ -136,7 +144,9 @@ def frames(sheet: Image.Image, colours: dict, lines: int = 3) -> Image.Image:
         cell = Image.new("RGBA", (big, big))
         cell.paste(alone[n], ((big - w) // 2 - x, (big - h) // 2 - y))
         if colours:
-            cell = rim(lighten(cell, colours), 3)
+            cell = lighten(cell, colours)
+        if n in bare:
+            cell = outlined(cell, 3)
         cells.append(cell)
     cells[1:8] = [shifted(c, *moved_onto(c, cells[0])) for c in cells[1:8]]
     around = cells[0].getbbox()
@@ -159,7 +169,8 @@ def main() -> None:
     for source, (name, colours) in PETS.items():
         if sys.argv[1:] and source not in sys.argv[1:]:
             continue
-        row = frames(Image.open(ROOT / "design" / "pet-motion" / f"{source}.png"), colours, LINES.get(source, 3))
+        row = frames(Image.open(ROOT / "design" / "pet-motion" / f"{source}.png"), colours, LINES.get(source, 3), OWN.get(source, 0),
+                     BARE.get(source, ()))
         row.quantize(255, method=Image.Quantize.FASTOCTREE).save(figure.FRAMES / f"{name}.png", optimize=True)
         first = row.crop((0, 0, figure.CELL, figure.CELL))
         first.crop(first.getbbox()).save(art.BUILT_IN / f"{name}.png", optimize=True)
