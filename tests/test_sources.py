@@ -62,8 +62,20 @@ def test_a_ring_hidden_in_ai_battery_is_left_out(folder):
 
 def test_nothing_saved_or_a_broken_file(tmp_path):
     (tmp_path / "claude-usage.json").write_text("{half", "utf-8")
-    nothing = ("아직 읽은 값이 없어요",)
-    assert said(tmp_path) == [("Gemini", nothing, None), ("Claude (구독)", nothing, None)]
+    assert said(tmp_path) == [] == said(tmp_path / "no such folder")
+
+
+def test_a_quota_comes_once_it_has_a_value_and_goes_with_it(tmp_path):
+    source, path = AIBattery(tmp_path), tmp_path / "claude-usage.json"
+    titles = lambda: [i.title for i in source.read(NOW)]
+    assert titles() == [] == source.news(NOW)
+    path.write_text(json.dumps({"at": at(minutes=1), "windows": []}), "utf-8")
+    assert titles() == []
+    path.write_text(json.dumps({"at": at(minutes=1), "windows": [window("5h", 0.42, hours=2)]}), "utf-8")
+    assert titles() == ["Claude (구독)"]     # and not Gemini, which still has none
+    assert source.news(NOW) == []            # the first value is not a change
+    path.unlink()
+    assert titles() == []
 
 
 def test_reading_changes_nothing(folder):
@@ -117,4 +129,4 @@ def test_each_quota_has_a_ring_and_a_bar(folder):
     path, write = folder
     assert [i.gauge for i in AIBattery(path).read(NOW)] == [(0.9, 0.97), (1.0, None), (0.42, 0.8)]
     write("claude-usage.json", {})
-    assert AIBattery(path).read(NOW)[-1].gauge == (None, None)
+    assert [i.title for i in AIBattery(path).read(NOW)] == ["Gemini", "Antigravity Claude·GPT"]

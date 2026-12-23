@@ -36,7 +36,8 @@ def test_quotas_and_an_answer_open_in_one_bubble():
     said = answer(json.dumps({"type": "assistant", "cwd": "D:/x/demo", "message": {"content": [
         {"type": "text", "text": "Done.\n\n| a | b |\n|--|--|\n| 1 | 2 |"}]}}).encode())
     assert (said.opens, said.gauge) == (CLAUDE, None) and "1\t2" in said.full
-    items = [Item("Now", ("noon",)), Item("Gemini", ("80 %",), 0.8, gauge=(0.8, 0.9)), Item("Claude", ("-",), gauge=(None, None))]
+    clock = Item("Now", ("noon",))
+    items = [clock, Item("Gemini", ("80 %",), 0.8, gauge=(0.8, 0.9)), Item("Claude", ("-",), gauge=(None, None))]
     root = tk.Tk()   # one for both: a second one in the same process sometimes does not start
     try:
         root.withdraw()
@@ -49,5 +50,11 @@ def test_quotas_and_an_answer_open_in_one_bubble():
             assert ("80" in texts and "Gemini" in texts) != full and "Claude · demo" in texts
             assert len(bubble.images) == (0 if full else 4)
             bubble.close()
+        # without AI Battery and an answer: only the time, and no word about resting
+        app.items, app.told = [clock], lambda: [clock]
+        bubble = Bubble(SimpleNamespace(app=app, x=400, head=700, area=(0, 0, 1200, 800), bubble=None))
+        assert [bubble.cv.itemcget(i, "text") for i in bubble.cv.find_all() if bubble.cv.type(i) == "text"] == ["Now", "noon"]
+        assert not bubble.images
+        bubble.close()
     finally:
         root.destroy()

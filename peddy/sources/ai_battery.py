@@ -4,6 +4,9 @@ numbers are as new as its last reading, and nothing here uses the network or a t
 ~/.claude/jam-usage.json     Gemini and Antigravity
 ~/.claude/claude-usage.json  the Claude plan
 ~/.claude/ai-battery.json    its settings: a ring hidden there is left out here too
+
+A quota with nothing saved is left out, so without AI Battery the bubble says nothing about any; it comes as soon as
+there is a value.
 """
 from __future__ import annotations
 
@@ -61,11 +64,11 @@ def _line(window: str, rem: float, resets: datetime | None, now: datetime) -> st
     return f"{WINDOWS[window]} {round(rem * 100)}% 남음" + (f" · {until(resets, now)} 초기화" if resets else "")
 
 
-def _item(quota: str, windows, at: datetime | None, now: datetime) -> Item:
+def _item(quota: str, windows, at: datetime | None, now: datetime) -> Item | None:
     title, colour = QUOTAS[quota]
     left = _left(windows, now)
     if not left:
-        return Item(title, ("아직 읽은 값이 없어요",), None, colour, gauge=(None, None))
+        return None
     if quota == "claude" and (at is None or (now - at).total_seconds() > CLAUDE_STALE_MIN * 60):
         title += " · 오래된 값"
     return Item(title, tuple(_line(n, *v, now) for n, v in left.items()), min(v[0] for v in left.values()), colour,
@@ -97,7 +100,8 @@ class AIBattery:
 
     def read(self, now: datetime | None = None) -> list[Item]:
         now = now or datetime.now(timezone.utc)
-        return [_item(quota, windows, at, now) for quota, (windows, at) in self.quotas().items()]
+        items = [_item(quota, windows, at, now) for quota, (windows, at) in self.quotas().items()]
+        return [item for item in items if item]
 
     def news(self, now: datetime | None = None) -> list[Item]:
         """The windows whose percentage has changed, and once each that will soon be full again."""
