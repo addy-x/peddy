@@ -1,14 +1,14 @@
 # Peddy
 
-작업 표시줄 위를 뛰어다니거나 날아다니는 작은 펫입니다. 시각을 알려 주고 Claude Code의 답변을 말풍선으로 띄웁니다. Windows 전용입니다.
+작업 표시줄 위를 날아다니거나 뛰어다니는 작은 펫입니다. 처음 만나는 펫은 가오리 Manto입니다. 시각을 알려 주고 Claude Code의 답변을 말풍선으로 띄웁니다. Windows 전용입니다.
 
 **[⬇ 설치 파일 내려받기 (Peddy-Setup.zip)](https://github.com/addy-x/peddy/releases/latest/download/Peddy-Setup.zip)** · [변경 기록](CHANGELOG.md) · [모든 버전](https://github.com/addy-x/peddy/releases)
 
-![Peddy의 캐릭터 11가지. 위는 날아다니는 Twirl, Manto, Mochi, Echo, 아래는 땅에서 다니는 Bonk, Donut, Tank, Lotl, Maple, Nimbus, Pip](docs/images/characters.png)
+![Peddy의 캐릭터 11가지. 위는 날아다니는 Manto, Twirl, Mochi, Echo, 아래는 땅에서 다니는 Bonk, Donut, Tank, Lotl, Maple, Nimbus, Pip](docs/images/characters.png)
 
 | | |
 |---|---|
-| **캐릭터 11가지** | 땅에서 다니는 일곱과 나는 넷, 저마다 다른 재주, 내 그림도 넣기 |
+| **캐릭터 11가지** | 가오리 Manto를 비롯해 나는 넷과 땅에서 다니는 일곱, 저마다 다른 재주, 내 그림도 넣기 |
 | **작업 표시줄이 놀이터** | 모니터가 여러 대면 모두 오가고, 마우스로 집어 옮기기 |
 | **시각 알림** | 누르면 날짜와 시각, 정각마다 재주와 함께 알림 |
 | **Claude Code 답변** | 새 답변을 말풍선으로, 우클릭하면 마지막 답변 전체 보기 |
@@ -44,8 +44,9 @@
 
 ## 펫과 놀기
 
-![Maple이 걷고, 자고, 마우스에 들리고, 재주를 부리는 모습. 아래는 원래 색과 여덟 가지 색, 도트 모양](docs/images/looks.png)
+![가오리 Manto가 날고, 자고, 마우스에 들리고, 재주를 부리는 모습. 아래는 원래 색과 여덟 가지 색, 도트 모양](docs/images/looks.png)
 
+- **캐릭터:** 처음에는 Manto가 나옵니다. 트레이 메뉴 `캐릭터`에서 그림을 보고 바꿉니다.
 - **옮기기:** 마우스로 끌어다 놓으면 한동안 그 근처에 머뭅니다.
 - **재주:** 캐릭터마다 하나씩 있습니다. 트레이 메뉴 `재주 부리기`로 시킬 수 있습니다.
 - **잠:** 가끔 졸고, 3분 동안 컴퓨터를 쓰지 않으면 잡니다. 트레이 메뉴 `재우기`로 재울 수도 있습니다.
