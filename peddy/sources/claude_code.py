@@ -64,7 +64,7 @@ def answer(line: bytes) -> Item | None:
     said = "\n".join(b.get("text") or "" for b in message["content"] if isinstance(b, dict) and b.get("type") == "text")
     text = plain(said)
     folder = re.split(r"[\\/]", str(entry.get("cwd") or "").rstrip("\\/"))[-1]
-    return Item("Claude" + (f" · {folder}" if folder else ""), (text,), None, COLOUR, CLAUDE, readable(said)) if text else None
+    return Item("Claude" + (f" · {folder}" if folder else ""), (text,), None, COLOUR, opens=CLAUDE, full=readable(said)) if text else None
 
 
 class ClaudeAnswers:

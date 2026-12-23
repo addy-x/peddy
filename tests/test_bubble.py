@@ -1,5 +1,11 @@
-from peddy.bubble import ink
+import json
+import tkinter as tk
+from types import SimpleNamespace
+
+from peddy.bubble import Bubble, ink
 from peddy.ring import bar, ring
+from peddy.sources import Item
+from peddy.sources.claude_code import CLAUDE, answer
 from peddy.theme import DARK
 
 RED, BLUE = "#ff0000", "#0000ff"
@@ -24,3 +30,24 @@ def test_the_ring_fills_clockwise_from_the_top():
 
 def test_a_gauge_warns_like_ai_battery():
     assert [ink(left, "own", DARK) for left in (0.31, 0.3, 0.11, 0.1, 0)] == ["own", DARK.warn, DARK.warn, DARK.low, DARK.low]
+
+
+def test_quotas_and_an_answer_open_in_one_bubble():
+    said = answer(json.dumps({"type": "assistant", "cwd": "D:/x/demo", "message": {"content": [
+        {"type": "text", "text": "Done.\n\n| a | b |\n|--|--|\n| 1 | 2 |"}]}}).encode())
+    assert (said.opens, said.gauge) == (CLAUDE, None) and "1\t2" in said.full
+    items = [Item("Now", ("noon",)), Item("Gemini", ("80 %",), 0.8, gauge=(0.8, 0.9)), Item("Claude", ("-",), gauge=(None, None))]
+    root = tk.Tk()   # one for both: a second one in the same process sometimes does not start
+    try:
+        root.withdraw()
+        app = SimpleNamespace(root=root, px=round, theme=DARK, font_b=("Segoe UI", 9, "bold"), font_s=("Segoe UI", 8),
+                              items=items, told=lambda: [*items, said])
+        for full in (False, True):
+            bubble = Bubble(SimpleNamespace(app=app, x=400, head=700, area=(0, 0, 1200, 800), bubble=None), full)
+            root.update()
+            texts = [bubble.cv.itemcget(i, "text") for i in bubble.cv.find_all() if bubble.cv.type(i) == "text"]
+            assert ("80" in texts and "Gemini" in texts) != full and "Claude · demo" in texts
+            assert len(bubble.images) == (0 if full else 4)
+            bubble.close()
+    finally:
+        root.destroy()

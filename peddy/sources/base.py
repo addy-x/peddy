@@ -1,7 +1,7 @@
 """What a source gives the pet. The pet knows only this, not where it comes from."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import KW_ONLY, dataclass
 from typing import Protocol
 
 
@@ -12,6 +12,7 @@ class Item:
     lines: tuple[str, ...]
     energy: float | None = None                       # 0 to 1: the lowest one of all sets the pet's pace; None = no say
     colour: tuple[str, str] = ("#55555a", "#aeaeb2")  # of the title, on the light and on the dark theme
+    _: KW_ONLY
     opens: str = ""                                   # what a click on it starts, for os.startfile
     gauge: tuple[float | None, float | None] | None = None   # 0 to 1: what is left, as a ring and as a bar beside it
     full: str = ""                                    # all of it, if `lines` is only the beginning
