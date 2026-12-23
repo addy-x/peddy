@@ -2,7 +2,7 @@
 
 최신 버전이 위에 있습니다. 사용법은 [README](README.md)에 있고, 설치 파일은 [Releases](https://github.com/addy-x/peddy/releases)에서 내려받습니다.
 
-## 0.5.0 (아직 배포 전)
+## 0.5.0 (2026-12-23)
 
 - 메인 캐릭터가 달팽이 Donut에서 가오리 Manto로 바뀌었습니다. 처음 켰을 때 나오는 펫과 앱·설치 파일 아이콘이 Manto입니다. 캐릭터를 직접 고른 적이 있으면 그대로 이어집니다.
 - AI Battery를 쓰지 않는 PC에서는 말풍선에 Gemini와 Claude (구독) 칸이 나오지 않습니다. 값이 생기면 저절로 나타납니다.
