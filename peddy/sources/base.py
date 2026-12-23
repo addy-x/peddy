@@ -15,6 +15,7 @@ class Item:
     _: KW_ONLY
     opens: str = ""                                   # what a click on it starts, for os.startfile
     gauge: tuple[float | None, float | None] | None = None   # 0 to 1: what is left, as a ring and as a bar beside it
+    mark: str = ""                                    # stands in the ring while it has no value, as a warning
     full: str = ""                                    # all of it, if `lines` is only the beginning
 
 

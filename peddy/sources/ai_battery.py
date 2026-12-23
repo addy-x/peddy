@@ -4,9 +4,10 @@ numbers are as new as its last reading, and nothing here uses the network or a t
 ~/.claude/jam-usage.json     Gemini and Antigravity
 ~/.claude/claude-usage.json  the Claude plan
 ~/.claude/ai-battery.json    its settings: a ring hidden there is left out here too
+~/.claude/ai-battery-status.json  which services are connected: "on", "login" (only a new sign-in helps) or "off"
 
-A quota with nothing saved is left out, so without AI Battery the bubble says nothing about any; it comes as soon as
-there is a value.
+AI Battery alone decides what is connected (its connection.py); the bubble shows the same ones. An AI Battery from
+before that file, or none at all: then a quota is shown once it has a value, and one with nothing saved is left out.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ QUOTAS = {"gemini": ("Gemini", ("#0068d9", "#4da3ff")),
 # AI Battery reads Claude every 5 minutes, so an older value means it is not running or cannot read. The other two
 # are read only when they are used, and do not change in between
 CLAUDE_STALE_MIN = 20
+STATUS_OLD_MIN = 20      # AI Battery writes the states every 5 minutes; a reading this much newer has outlived them
 SOON_MIN = 10            # this long before a reset the pet says so
 
 
@@ -64,11 +66,13 @@ def _line(window: str, rem: float, resets: datetime | None, now: datetime) -> st
     return f"{WINDOWS[window]} {round(rem * 100)}% 남음" + (f" · {until(resets, now)} 초기화" if resets else "")
 
 
-def _item(quota: str, windows, at: datetime | None, now: datetime) -> Item | None:
+def _item(quota: str, windows, at: datetime | None, state: str | None, now: datetime) -> Item | None:
     title, colour = QUOTAS[quota]
+    if state == "login":
+        return Item(title, ("다시 로그인이 필요해요",), None, colour, gauge=(None, None), mark="!")
     left = _left(windows, now)
-    if not left:
-        return None
+    if not left:   # connected, but not read yet
+        return Item(title, ("아직 읽은 값이 없어요",), None, colour, gauge=(None, None)) if state else None
     if quota == "claude" and (at is None or (now - at).total_seconds() > CLAUDE_STALE_MIN * 60):
         title += " · 오래된 값"
     return Item(title, tuple(_line(n, *v, now) for n, v in left.items()), min(v[0] for v in left.values()), colour,
@@ -84,7 +88,8 @@ class AIBattery:
         self.soon: set[tuple[str, str]] = set()         # its coming reset has been said
 
     def quotas(self) -> dict[str, tuple]:
-        """quota -> (its windows, when they were read), without those hidden in AI Battery"""
+        """quota -> (its windows, when they were read, "on" or "login" or None if AI Battery has not said), without
+        those that are not connected or hidden in AI Battery"""
         jam, claude = read_json(self.folder / "jam-usage.json"), read_json(self.folder / "claude-usage.json")
         groups = {}
         for g in jam.get("groups") or []:
@@ -96,18 +101,29 @@ class AIBattery:
             found["ag"] = groups["ag"], _when(jam.get("at"))
         found["claude"] = claude.get("windows"), _when(claude.get("at"))
         hidden = read_json(self.folder / "ai-battery.json").get("hide") or []
-        return {quota: found[quota] for quota in found if quota not in hidden}
+        status = read_json(self.folder / "ai-battery-status.json")
+        states, said = status.get("quotas"), _when(status.get("at"))
+        shown = {}
+        for quota, (windows, at) in found.items():
+            state = states.get(quota) if isinstance(states, dict) and said else None
+            if state and at and (at - said).total_seconds() > STATUS_OLD_MIN * 60:
+                state = None   # left behind by an AI Battery that no longer runs, or was replaced by an older one
+            if state != "off" and quota not in hidden:
+                shown[quota] = windows, at, state
+        return shown
 
     def read(self, now: datetime | None = None) -> list[Item]:
         now = now or datetime.now(timezone.utc)
-        items = [_item(quota, windows, at, now) for quota, (windows, at) in self.quotas().items()]
+        items = [_item(quota, *found, now) for quota, found in self.quotas().items()]
         return [item for item in items if item]
 
     def news(self, now: datetime | None = None) -> list[Item]:
         """The windows whose percentage has changed, and once each that will soon be full again."""
         now = now or datetime.now(timezone.utc)
         items = []
-        for quota, (windows, _) in self.quotas().items():
+        for quota, (windows, _, state) in self.quotas().items():
+            if state == "login":
+                continue
             lines = []
             for name, (rem, resets) in _left(windows, now).items():
                 key, percent = (quota, name), round(rem * 100)

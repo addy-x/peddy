@@ -60,6 +60,59 @@ def test_a_ring_hidden_in_ai_battery_is_left_out(folder):
     assert [t for t, _, _ in said(path)] == ["Gemini"]
 
 
+def states(write, gemini="off", ag="off", claude="off", **ago):
+    write("ai-battery-status.json", {"at": at(**ago or {"minutes": 1}), "quotas": {"gemini": gemini, "ag": ag, "claude": claude}})
+
+
+def test_only_what_ai_battery_calls_connected(folder):
+    path, write = folder
+    titles = lambda: [t for t, _, _ in said(path)]
+    states(write)
+    assert titles() == []                       # though the readings of before are still there
+    states(write, claude="on")
+    assert titles() == ["Claude (구독)"]
+    states(write, gemini="on", claude="on")
+    assert titles() == ["Gemini", "Claude (구독)"]
+    states(write, "on", "on", "on")
+    assert titles() == ["Gemini", "Antigravity Claude·GPT", "Claude (구독)"]
+    write("ai-battery.json", {"hide": ["gemini"]})
+    assert titles() == ["Antigravity Claude·GPT", "Claude (구독)"]
+
+
+def test_a_sign_in_that_ran_out_is_said_and_does_not_slow_the_pet(folder):
+    path, write = folder
+    source = AIBattery(path)
+    source.news(NOW)
+    states(write, claude="login")
+    item = source.read(NOW)[-1]
+    assert (item.title, item.lines, item.energy) == ("Claude (구독)", ("다시 로그인이 필요해요",), None)
+    assert (item.gauge, item.mark) == ((None, None), "!")
+    write("claude-usage.json", {"at": at(minutes=1), "windows": [window("5h", 0.1, hours=2)]})
+    assert source.news(NOW) == []
+
+
+def test_connected_but_not_read_yet(folder):
+    path, write = folder
+    write("claude-usage.json", {})
+    states(write, claude="on")
+    assert said(path) == [("Claude (구독)", ("아직 읽은 값이 없어요",), None)]
+
+
+def test_states_that_nobody_keeps_any_more_do_not_count(folder):
+    path, write = folder
+    states(write, minutes=24)                   # Claude was read 21 minutes later: by an older AI Battery
+    assert [t for t, _, _ in said(path)] == ["Claude (구독)"]
+
+
+@pytest.mark.parametrize("broken", ["{half", [], {}, {"quotas": []}, {"at": "x", "quotas": {"claude": "off"}},
+                                    {"at": None, "quotas": None}])
+def test_without_readable_states_it_goes_by_the_values(folder, broken):
+    path, write = folder
+    before = said(path)
+    write("ai-battery-status.json", broken)
+    assert len(before) == 3 and said(path) == before
+
+
 def test_nothing_saved_or_a_broken_file(tmp_path):
     (tmp_path / "claude-usage.json").write_text("{half", "utf-8")
     assert said(tmp_path) == [] == said(tmp_path / "no such folder")

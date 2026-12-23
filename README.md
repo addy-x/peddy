@@ -85,7 +85,7 @@ Claude 답변은 이 PC의 대화 기록(`~/.claude/projects`)을 읽기만 합�
 - **사용량 알림:** 남은 %가 바뀌면 그 항목만 알리고, 초기화 10분 전에 한 번 더 알립니다.
 - **펫의 속도:** 가장 적게 남은 값에 맞춰 느려집니다. 0%가 되면 멈춰서 쉽니다.
 
-저장된 값이 없는 항목은 말풍선에 나오지 않습니다. 나중에 AI Battery를 설치해 값이 생기면 저절로 나타납니다.
+말풍선에는 AI Battery에서 연결된 것으로 나오는 항목만 나옵니다. 로그인이 만료된 항목에는 느낌표와 "다시 로그인이 필요해요"가 나오고, 펫의 속도에는 영향을 주지 않습니다. AI Battery 1.0.5까지는 연결 상태를 저장하지 않으므로 저장된 값이 있는 항목이 나옵니다.
 
 ## 트레이 메뉴
 
@@ -126,7 +126,7 @@ Claude 답변은 이 PC의 대화 기록(`~/.claude/projects`)을 읽기만 합�
 <br>
 
 - [AI Battery](https://github.com/addy-x/ai-battery)가 설치되어 있고 켜져 있는지 봅니다. Peddy 혼자서는 사용량을 조회하지 않습니다.
-- AI Battery에 값이 보이는지 확인합니다. 거기에 값이 없으면 Peddy에도 나오지 않습니다.
+- AI Battery에 그 항목이 보이는지 확인합니다. 거기에 없으면 Peddy에도 나오지 않습니다.
 - AI Battery의 `표시할 항목`에서 숨긴 항목은 Peddy에서도 빠집니다.
 - 알림만 안 온다면 트레이 메뉴 `사용량 알림`이 켜져 있는지 봅니다.
 
@@ -201,7 +201,7 @@ class Memos:
 - `read()`는 3초마다 불립니다. 그 앱이 저장해 둔 파일만 읽고, 쓰거나 네트워크를 쓰지 않습니다.
 - 한 앱을 읽다가 오류가 나도 나머지는 그대로 나옵니다.
 
-AI Battery에서는 `~/.claude`의 `jam-usage.json`, `claude-usage.json`과 숨긴 항목을 알기 위한 `ai-battery.json`을 읽습니다.
+AI Battery에서는 `~/.claude`의 `jam-usage.json`, `claude-usage.json`, 연결 상태가 적힌 `ai-battery-status.json`, 숨긴 항목을 알기 위한 `ai-battery.json`을 읽습니다. 연결됐는지는 AI Battery만 정하고 Peddy는 따로 판단하지 않습니다.
 
 ### 그림
 

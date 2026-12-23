@@ -154,9 +154,9 @@ class Bubble:
                         (size + wide, ring.bar(wide, high, week, colour(week, own), t.track, t.bg))):
             self.images.append(ImageTk.PhotoImage(img, master=self.cv))
             self.cv.create_image(x + at, y + (size - img.height) // 2, image=self.images[-1], anchor="nw")
-        n = "-" if five is None else str(round(five * 100))
+        n = item.mark or "-" if five is None else str(round(five * 100))
         self.cv.create_text(x + size // 2, y + size // 2, text=n, font=(app.font_b[0], 7 if n == "100" else 8, *app.font_b[2:]),
-                            fill=colour(five, t.text))
+                            fill=t.warn if five is None and item.mark else colour(five, t.text))
         return size + 2 * wide
 
     def whole(self, answer: str, x: int, y: int, wide: int, lowest_y: int, tag: str) -> int:
