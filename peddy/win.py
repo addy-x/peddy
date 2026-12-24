@@ -36,6 +36,28 @@ def keep_above_taskbar(hwnd: int) -> bool:
     return True
 
 
+class Space:
+    """The space bar while the pet is held. Its window never has the keyboard, so the key is asked for; meanwhile it does
+    not reach the app you are in."""
+    KEY, ID = 0x20, 1
+
+    def __init__(self) -> None:
+        self.u = ctypes.windll.user32
+        self.ours = bool(self.u.RegisterHotKey(None, self.ID, 0x4000, self.KEY))   # if not, it also types a space
+        self.down = bool(self.u.GetAsyncKeyState(self.KEY) & 0x8000)
+
+    def pressed(self) -> bool:
+        """Whether it has gone down since the last call, however short."""
+        state, before = self.u.GetAsyncKeyState(self.KEY), self.down
+        self.down = bool(state & 0x8000)
+        return not before and bool(state & 0x8001)
+
+    def close(self) -> None:
+        if self.ours:
+            self.u.UnregisterHotKey(None, self.ID)
+            self.ours = False
+
+
 def monitors() -> list[tuple[int, int, int, int]]:
     """The areas of all monitors, the main one first."""
     found: list[tuple[int, int, int, int]] = []

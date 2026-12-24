@@ -19,17 +19,19 @@ from .bubble import Bubble, Card, Line, lowest
 from .figure import DOT, ROUND, Figure
 from .ground import Track, strips
 from .motion import JUMP, STRIDE, STRIDES, STROLL, TRICKS, Motion, Pose, speed
-from .win import Sprite, away_seconds, keep_above_taskbar, monitors, pixels
+from .win import Space, Sprite, away_seconds, keep_above_taskbar, monitors, pixels
 
 FRAME_MS = 22
 REST_FRAME_MS = 100      # asleep or not seen
-SIZE = (60, 42)          # the character fits in this
+SIZE = (60, 42)          # the character fits in this, at size 1
+LARGER = {"Hugo": 1.5}   # times that: upright and narrow, it looked smaller than the others
+GROWN = {1: 1, 2: 1.5, 3: 2}   # size in the tray menu -> times that
 ROOM = 11                # how high it hops or flies over the taskbar
 SINK = 5                 # how far one that walks stands into the taskbar, so that it does not seem to float
 DRAG_PX = 5              # mouse movement that turns a click into a drag
 CARD_LEAST_S = 5         # news stays this long before the next one may take its place
 AWAY_S = 180             # it sleeps while nobody has used the computer for this long
-KEPT = 500               # drawings kept in memory, some 30 KB each
+KEPT, KEPT_BYTES = 500, 60_000_000   # how many drawings are kept in memory, fewer of a large pet
 
 log = logging.getLogger("peddy")
 
@@ -40,11 +42,13 @@ class PetWindow:
     def __init__(self, app, pet: art.Pet, hue: float | None = None) -> None:
         self.app, self.pet, self.sprite = app, pet, None
         self.sink = 1 if pet.flies else SINK
+        self.grown = GROWN[app.size()]
         self.dress(self.figure_in(hue))
         self.bubble: Bubble | None = None
         self.card: Card | None = None
         self.news: list[tuple[Line, float, bool]] = []    # what to say, until when, and whether you must be there
         self.held: dict | None = None
+        self.space: Space | None = None    # while it is held
         self.job = None
         self.seen, self.sleepy = True, False
         self.last = self.looked = self.raised = 0.0
@@ -66,6 +70,7 @@ class PetWindow:
             place = app.stays_at()
             if place is None:
                 place = main / app.s + random.uniform(-300, 300)
+            place /= self.grown
             ours = pet.path.parent == art.BUILT_IN
             self.motion = Motion(pet.flies, place, TRICKS.get(pet.name, JUMP)
                                  if ours else JUMP, self.figure.beat,
@@ -78,9 +83,22 @@ class PetWindow:
             raise
         self.step()
 
+    @property
+    def s(self) -> float:
+        """Pixels for one of motion.py. They grow with the pet, so its steps, jumps and tricks fit its size."""
+        return self.app.s * self.grown
+
+    def resize(self) -> None:
+        """Another size, picked in the tray menu. It stays where it is."""
+        before, self.grown = self.grown, GROWN[self.app.size()]
+        if self.bubble:
+            self.bubble.close()
+        self.motion.scale(before / self.grown)
+        self.dress(self.figure_in(self.app.hue()))
+
     def figure_in(self, hue: float | None) -> Figure:
-        p = self.app.px
-        return Figure(art.coated(self.pet, self.app.colour()), p(SIZE[0]), p(SIZE[1]), hue, p(DOT) if self.app.dots() else 0)
+        p, own = lambda v: self.app.px(v * self.grown), LARGER.get(self.pet.name, 1) if self.pet.path.parent == art.BUILT_IN else 1
+        return Figure(art.coated(self.pet, self.app.colour()), p(SIZE[0] * own), p(SIZE[1] * own), hue, p(DOT) if self.app.dots() else 0)
 
     def dress(self, figure: Figure) -> None:
         """Another colour or coat. A coat is another drawing, so it may need a window of another size."""
@@ -90,6 +108,7 @@ class PetWindow:
             self.top.geometry(f"{figure.side}x{figure.side}")
         self.figure, self.side = figure, figure.side
         self.frames: dict[tuple, bytes] = {}
+        self.kept = min(KEPT, max(60, KEPT_BYTES // (4 * self.side ** 2)))
 
     # ---- where it is ---------------------------------------------------------------------------
 
@@ -106,10 +125,10 @@ class PetWindow:
         second is enough."""
         found = self.find_strips()
         if found != self.track.strips:   # a monitor came or went, or a taskbar moved: stay where it was
-            x, ground, *_ = self.track.at(self.motion.x * self.app.s)
+            x, ground, *_ = self.track.at(self.motion.x * self.s)
             self.track = Track(found)
-            self.motion.x, self.motion.goal = self.track.nearest(x, ground) / self.app.s, None
-        area = self.track.at(self.motion.x * self.app.s)[2].area
+            self.motion.x, self.motion.goal = self.track.nearest(x, ground) / self.s, None
+        area = self.track.at(self.motion.x * self.s)[2].area
         front = self.sprite.u.GetForegroundWindow()
         name = ctypes.create_unicode_buffer(64)
         self.sprite.u.GetClassNameW(front, name, 64)
@@ -141,6 +160,8 @@ class PetWindow:
         if now - self.looked > 0.5:
             self.looked = now
             self.look()
+        if self.held and self.space and self.space.pressed():
+            self.pin()
         if self.held and self.held["moving"]:
             x, middle, pose = self.follow_mouse(dt)
         else:
@@ -152,8 +173,9 @@ class PetWindow:
             keep_above_taskbar(self.sprite.hwnd)
 
     def live(self, dt: float) -> tuple[float, float, Pose]:
-        s, half = self.app.s, self.figure.width / 2
-        pose = self.motion.step(dt, speed(lowest(self.app.items)) * self.app.pace("pet_pace"), half / s, (self.track.length - half) / s,
+        s, half = self.s, self.figure.width / 2
+        pace = speed(lowest(self.app.items)) * self.app.pace("pet_pace") / self.grown ** 0.5   # a large one takes slower steps
+        pose = self.motion.step(dt, pace, half / s, (self.track.length - half) / s,
                                 ROOM, still=self.bubble is not None or self.held is not None,
                                 sleep=self.sleepy or self.app.sleeping, stay=self.app.stays_at() is not None)
         x, ground, strip = self.track.at(self.motion.x * s)
@@ -170,7 +192,7 @@ class PetWindow:
         high = round(pose.high * 40) / 40
         key = (pose.look, phase, face, pose.lean, high)
         if key not in self.frames:
-            if len(self.frames) >= KEPT:
+            if len(self.frames) >= self.kept:
                 self.frames.pop(next(iter(self.frames)))
             img = self.figure.picture(pose.look, phase, face, pose.lean, high)
             if asleep:
@@ -180,7 +202,7 @@ class PetWindow:
 
     def snore(self, img, doze: float, way: int) -> None:
         """Two z's that rise from its head and fade."""
-        p, d = self.app.px, ImageDraw.Draw(img)
+        p, d = lambda v: self.app.px(v * self.grown), ImageDraw.Draw(img)
         for u in (doze, (doze + 0.5) % 1):
             size, fade = p(3 + 3 * u), round(255 * min(1, 5 * u, 3 * (1 - u)))
             x = img.width / 2 + way * (self.figure.width * 0.3 + p(9) * u)
@@ -195,6 +217,23 @@ class PetWindow:
         x, y = self.top.winfo_pointerxy()
         middle = self.head + self.figure.height / 2
         self.held = {"at": (x, y), "grip": (self.x - x, middle - y), "moving": False, "x": x, "pull": 0.0}
+        self.let_go_of_space()
+        self.space = Space()
+
+    def let_go_of_space(self) -> None:
+        if self.space:
+            self.space.close()
+            self.space = None
+
+    def pin(self) -> None:
+        """Space while you hold it: it comes down right here and stays, or if it stayed already it may go about again."""
+        on = self.app.stays_at() is None
+        if self.held["moving"]:
+            self.release(None)
+        self.held = None
+        self.let_go_of_space()
+        self.app.set_staying(on)
+        self.announce(Line("제자리에 두기", "이제 여기 있을게요" if on else "다시 돌아다닐게요", ("#0068d9", "#4da3ff")))
 
     def drag(self, e) -> None:
         x, y = self.top.winfo_pointerxy()
@@ -215,12 +254,13 @@ class PetWindow:
 
     def release(self, e) -> None:
         held, self.held = self.held, None
+        self.let_go_of_space()
         if not held:
             return
         if not held["moving"]:
             self.click()
             return
-        s, (x, middle) = self.app.s, held.get("now", (self.x, self.head))
+        s, (x, middle) = self.s, held.get("now", (self.x, self.head))
         feet = middle + self.figure.height / 2
         t = self.track.nearest(x, feet)
         place, ground, *_ = self.track.at(t)
@@ -274,6 +314,7 @@ class PetWindow:
                 self.card.follow()
 
     def close(self) -> None:
+        self.let_go_of_space()
         for shown in (self.bubble, self.card):
             if shown:
                 shown.close()

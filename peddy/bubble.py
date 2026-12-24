@@ -127,7 +127,7 @@ class Bubble:
             y += p(18)
             for line in item.lines:
                 if last:
-                    y = self.whole(line, pad, y, wide, y + o.area[3] - o.area[1] - p(150), f"item{n}")
+                    y = self.whole(line, pad, y, wide, y + o.area[3] - o.area[1] - p(108) - max(p(42), o.figure.height), f"item{n}")
                     continue
                 text = cv.create_text(x, y, text=line, anchor="nw", font=app.font_s, fill=t.text, width=wide + pad - x, tags=f"item{n}")
                 y = max(y + p(16), cv.bbox(text)[3])

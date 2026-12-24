@@ -9,8 +9,8 @@ from typing import Callable
 FAST, SLOW = 95, 14      # pixels a second with everything left, and with almost nothing left
 PUSH = 130               # how fast it speeds up and slows down, pixels a second each second
 STRIDE = 52              # pixels a runner covers with one round of its legs (two steps)
-STRIDES = {"Hugo": 26}   # upright on short legs: with longer steps its feet would slide
-STROLL = {"Hugo": 0.8}   # times the speed of the others: it does not scurry
+STRIDES = {"Hugo": 29}   # upright on short legs: with longer steps its feet would slide
+STROLL = {"Hugo": 0.55}   # times the speed of the others: it does not scurry
 REACH = 40               # pixels a crawler covers each time it reaches forward and gathers itself again
 STICKY = 0.5             # how fast it is, of the speed of the others
 TURN = 3.4               # turning round takes 2 / TURN seconds
@@ -205,6 +205,11 @@ class Motion:
         self.nap_in = self.rng.uniform(*NAP_EVERY)
         self.asleep = False
         self.room = 0.0
+
+    def scale(self, k: float) -> None:
+        """The pet has another size, so its pixels do too: every place and way is `k` times as many of them."""
+        self.x, self.v, self.off_x, self.off_up, self.fall = (k * v for v in (self.x, self.v, self.off_x, self.off_up, self.fall))
+        self.goal, self.near = (None if v is None else k * v for v in (self.goal, self.near))
 
     # ---- held by the mouse
 

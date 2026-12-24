@@ -186,6 +186,7 @@ def test_a_coat_of_another_size_gets_a_window_of_that_size(make, monkeypatch):
     a = make({"pet": "Inky"})
     a.px = round
     window = WINDOW.__new__(WINDOW)
+    window.grown = 1
     window.app, window.pet, window.sprite, window.top = a, a.pets["Inky"], None, SimpleNamespace(geometry=lambda size: None)
     window.dress(window.figure_in(None))
     window.sprite = pet.Sprite(None, window.side, window.side)
@@ -197,6 +198,84 @@ def test_a_coat_of_another_size_gets_a_window_of_that_size(make, monkeypatch):
     assert closed      # the old ones are given back
 
 
+def test_the_size_is_kept_and_an_unknown_one_is_the_first(make):
+    a = make()
+    a.pet = SimpleNamespace(pet=a.pets["Manto"], motion=SimpleNamespace(x=400.0), resize=lambda: a.opened.append(a.size()), close=lambda: None)
+    assert a.size() == 1 and list(pet.GROWN) == [1, 2, 3] and pet.GROWN[1] == 1
+    a.pick_size(3)
+    assert a.opened == [3] and json.loads(store.SETTINGS.read_text("utf-8"))["size"] == 3
+    a.set_staying(True)
+    assert a.stays_at() == 400 * pet.GROWN[3]      # the same place at any size
+    assert [make({"size": n}).size() for n in (0, 4, "3", True, 2.0, None, [])] == [1] * 7
+
+
+@pytest.mark.parametrize("moving", [False, True])
+def test_space_while_held_makes_it_stay_and_go_about_again(make, monkeypatch, moving):
+    closed = []
+    monkeypatch.setattr(pet, "Space", lambda: SimpleNamespace(pressed=lambda: True, close=lambda: closed.append(1)))
+    a = make({"pet": "Inky", "size": 3})
+    a.s, a.items = 1.0, []
+    window = WINDOW.__new__(WINDOW)
+    window.app, window.pet, window.bubble, window.card, window.space, window.news = a, a.pets["Inky"], None, None, None, []
+    window.grown, window.sink, window.sleepy, window.x, window.head = 2, 5, False, 600, 650
+    window.figure = SimpleNamespace(width=60, height=40)
+    window.top = SimpleNamespace(winfo_pointerxy=lambda: (600, 400))
+    window.track = SimpleNamespace(length=2000, nearest=lambda x, y: x, at=lambda t: (t, 700, SimpleNamespace(area=(0, 0, 2000, 700))))
+    window.motion, window.close, a.pet = pet.Motion(False, 300), lambda: None, window
+    for stays, says in ((600, "여기"), (None, "돌아다닐")):
+        window.press(None)
+        window.held.update(moving=moving, now=(600, 400))
+        window.pin()
+        assert a.stays_at() == stays and window.held is None and window.space is None and says in window.news[-1][0].text
+        window.release(None)        # the mouse button comes up later, which is no click
+        assert window.bubble is None and a.stays_at() == stays
+    assert len(closed) == 2 and len(window.news) == 1
+
+
+def test_hugo_is_half_as_large_again(make, tmp_path):
+    a = make()
+    a.px = round
+    window = WINDOW.__new__(WINDOW)
+    window.app, window.grown = a, 1
+    tall = {}
+    for name in ("Hugo", "Pip"):
+        window.pet = a.pets[name]
+        tall[name] = window.figure_in(None).height
+    assert tall == {"Hugo": 63, "Pip": 42}
+    own = Image.new("RGBA", (60, 100))
+    own.paste((200, 40, 40, 255), (10, 10, 50, 90))
+    own.save(tmp_path / "run-Hugo.png")
+    window.pet = art.catalog((tmp_path,))["Hugo"]
+    assert window.figure_in(None).height == 42      # one of your own is as large as any
+
+
+@pytest.mark.parametrize("dots", [False, True])
+@pytest.mark.parametrize("name", ["Hugo", "Lime", "Manto"])
+def test_every_size_is_larger_and_stays_in_its_place(make, monkeypatch, name, dots):
+    monkeypatch.setattr(pet, "Sprite", lambda top, w, h: SimpleNamespace(w=w, h=h, close=lambda: None))
+    a = make({"pet": name, "style": "dots" if dots else "smooth"})
+    a.s, a.px = 1.0, round
+    window = WINDOW.__new__(WINDOW)
+    window.app, window.pet, window.bubble, window.grown = a, a.pets[name], None, 1
+    window.sprite, window.top = None, SimpleNamespace(geometry=lambda size: None)
+    window.motion = pet.Motion(False, 600)
+    window.motion.goal = 900.0
+    window.dress(window.figure_in(None))
+    window.sprite = pet.Sprite(None, window.side, window.side)
+    first, heights = window.figure.height, []
+    for n, times in pet.GROWN.items():
+        a.settings["size"] = n
+        window.resize()
+        heights.append(window.figure.height)
+        assert heights[-1] == pytest.approx(first * times, abs=1) and window.sprite.w == window.side
+        assert window.motion.x * window.s == pytest.approx(600) and window.motion.goal * window.s == pytest.approx(900)
+        assert window.kept * 4 * window.side ** 2 <= 2 * pet.KEPT_BYTES
+        for look in ("move", "held", "trick"):
+            box = window.figure.picture(look).getchannel("A").getbbox()
+            assert min(box[0], box[1], window.side - box[2], window.side - box[3]) >= 0
+    assert heights == sorted(set(heights))
+
+
 @pytest.mark.parametrize("name, flies, crawls, sink", [("Inky", False, False, 5), ("Manto", True, False, 1), ("Lime", False, True, 5)])
 def test_what_walks_stands_a_little_into_the_taskbar(make, name, flies, crawls, sink):
     a = make()
@@ -205,7 +284,7 @@ def test_what_walks_stands_a_little_into_the_taskbar(make, name, flies, crawls, 
     window = WINDOW.__new__(WINDOW)
     window.app, window.bubble, window.held, window.sleepy, window.sprite = a, None, None, False, None
     window.pet = art.Pet(name, flies, a.pets["Inky"].path, crawls)
-    window.sink = 1 if flies else pet.SINK
+    window.sink, window.grown = 1 if flies else pet.SINK, 1
     window.figure = SimpleNamespace(width=60, height=40)
     window.track = SimpleNamespace(length=1000, at=lambda t: (t, 700, SimpleNamespace(area=(0, 0, 1000, 700))))
     window.motion = SimpleNamespace(x=300, step=lambda *args, **more: pet.Pose(300, 0, 1, 0, 1, 0))

@@ -188,6 +188,17 @@ class App:
         self.settings[what] = name
         self.save()
 
+    def size(self) -> int:
+        """1 to 3, a key of pet.GROWN."""
+        n = self.settings.get("size")
+        return n if type(n) is int and n in pet.GROWN else 1
+
+    def pick_size(self, n: int) -> None:
+        self.settings["size"] = n
+        if self.pet:
+            self.pet.resize()
+        self.save()
+
     def pick_style(self, name: str) -> None:
         self.settings["style"] = name
         if self.pet:   # another size of window
@@ -208,11 +219,11 @@ class App:
         if self.colour() != SHIFTING or not shown or not shown.seen or shown.motion.asleep:
             return
         self.shift = (self.shift + SHIFT) % 360
-        hue = self.shift
+        hue, size = self.shift, self.size()
 
         def prepare() -> None:
             made = shown.figure_in(hue)
-            self.call(lambda: self.pet is shown and self.colour() == SHIFTING and shown.dress(made))
+            self.call(lambda: self.pet is shown and self.colour() == SHIFTING and self.size() == size and shown.dress(made))
         threading.Thread(target=prepare, daemon=True).start()
 
     def do_trick(self) -> None:
@@ -235,7 +246,7 @@ class App:
     def set_staying(self, on: bool) -> None:
         if on and not self.pet:
             return
-        self.settings["stay"] = round(self.pet.motion.x) if on else None
+        self.settings["stay"] = round(self.pet.motion.x * pet.GROWN[self.size()]) if on else None
         self.save()
 
     def set_shown(self, on: bool) -> None:
@@ -370,6 +381,10 @@ def run_tray(app: App):
         return pystray.MenuItem(text, lambda i, it: app.call(lambda: app.pick_style(name)),
                                 checked=lambda it: app.dots() == (name == "dots"), radio=True)
 
+    def size_item(n: int):
+        return pystray.MenuItem(str(n), lambda i, it: app.call(lambda: app.pick_size(n)),
+                                checked=lambda it: app.size() == n, radio=True)
+
     def pace_menu(what: str) -> pystray.Menu:
         def item(name: str):
             return pystray.MenuItem(name, lambda i, it: app.call(lambda: app.pick_pace(what, name)),
@@ -385,6 +400,7 @@ def run_tray(app: App):
         pystray.MenuItem("캐릭터", pystray.Menu(pet_items)),
         pystray.MenuItem("색", pystray.Menu(lambda: map(colour_item, app.colours()))),
         pystray.MenuItem("모양", pystray.Menu(style_item("부드럽게", "smooth"), style_item("도트", "dots"))),
+        pystray.MenuItem("크기", pystray.Menu(*map(size_item, pet.GROWN))),
         pystray.MenuItem("펫 속도", pace_menu("pet_pace")),
         pystray.MenuItem("글자 흐르는 속도", pace_menu("text_pace")),
         pystray.MenuItem("재주 부리기", lambda i, it: app.call(app.do_trick), enabled=lambda it: app.shown()),
