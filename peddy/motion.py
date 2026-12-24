@@ -158,7 +158,7 @@ TRICKS = {"Bonk": Trick(1.3, _somersault), "Donut": Trick(2.0, _wheel), "Tank": 
           "Maple": Trick(1.9, _pounce), "Nimbus": Trick(2.2, _wheel), "Pip": Trick(1.9, _slide),
           "Yuzu": Trick(3.0, _bask), "Inky": Trick(2.4, _stretch), "Coco": Trick(2.2, _prance)}
 JUMP = Trick(1.0, _jump)
-SHOW = 3.2                # seconds a row of drawings for a trick takes
+SHOW = 2.4                # seconds a row of drawings for a trick takes
 
 
 # ---- everyday moving -----------------------------------------------------------------------------

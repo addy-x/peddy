@@ -106,6 +106,18 @@ def test_drawings_of_your_own_move_and_each_further_row_is_a_trick(tmp_path):
     assert all(a is b for a, b in zip(drawn, f.shows[0] + f.shows[1])) and f.drawing("show1", 1.0) is f.shows[1][15]
 
 
+def test_a_second_sheet_gives_more_drawings_for_moving(tmp_path):
+    pet = own_sheet(tmp_path, 16, 1)
+    assert len(figure.Figure(pet, 60, 42).moves) == figure.ROUND
+    sheet = Image.new("RGBA", (340 * 20, 340))
+    for n in range(20):
+        sheet.paste((200, 40, 40, 255), (n * 340 + 100, 250 - 5 * n, n * 340 + 240, 300))
+    sheet.save(tmp_path / "frames" / "crawl-젤리-moves.png")
+    f = figure.Figure(pet, 60, 42)
+    assert len(f.moves) == 20 and [f.drawing("move", (n + 0.5) / 20) for n in range(20)] == f.moves
+    assert list(art.catalog((tmp_path,))) == ["젤리"]
+
+
 def test_a_sheet_of_the_wrong_size_is_refused(tmp_path):
     with pytest.raises(ValueError):
         figure.Figure(own_sheet(tmp_path, 5, 1), 60, 42)

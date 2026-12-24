@@ -3,6 +3,7 @@
 Each built-in pet has a row of drawings in peddy/frames, made by packaging/make_pets.py. A picture of your own is one
 drawing; it hops, leans, breathes and does its trick as a whole. With a sheet of drawings in the folder frames beside it,
 under the same name, it moves like a built-in one. That sheet may have more rows, each a trick of 16 drawings.
+A second sheet, with "-moves" after the name, may give any number of drawings for one round of moving, for a smoother one.
 """
 from __future__ import annotations
 
@@ -143,6 +144,10 @@ class Figure:
         else:
             cells = [art.load(pet)]
             (w, h), below = cells[0].size, 0
+        more, moves = own / f"{pet.path.stem}-moves.png", []
+        if self.framed and more.is_file():
+            sheet = Image.open(more).convert("RGBA")
+            moves = [sheet.crop((x, 0, x + CELL, CELL)) for x in range(0, sheet.width - CELL + 1, CELL)]
         self.turns = len(cells) > TURN[-1]            # it has drawings of itself turning round
         scale = min(width / w, height / h)
         self.width, self.height = round(w * scale), round(h * scale)
@@ -151,6 +156,7 @@ class Figure:
         size = max(1, round(cells[0].width * scale)), max(1, round(cells[0].height * scale))
         ready = lambda drawings: [recolour(c, hue, body).resize(size, Image.LANCZOS) for c in drawings]
         self.cells, self.shows = ready(cells), [ready(r) for r in rows[1:] if len(r) == SHOWN]
+        self.moves = ready(moves) or self.cells[:ROUND]
         self.dot, self.thick = dot, THICK.get(pet.name, 0.62)
         self.beat, self.stand = BEATS.get(pet.name, 2), TURN[0] if self.turns else STAND.get(pet.name, 0) if self.framed else 0
         # of a square in which the pet fits however it is turned
@@ -164,8 +170,10 @@ class Figure:
             return self.cells[0]
         if look.startswith("show"):
             return self.shows[int(look[4:])][min(SHOWN - 1, int(phase * SHOWN))]
-        n = {"stand": self.stand, "held": HELD, "trick": TRICK, "sleep": SLEEP[int(phase * 2) % 2]}.get(look)
-        return self.cells[int(phase * ROUND) % ROUND if n is None else n]
+        if look == "move":
+            return self.moves[int(phase * len(self.moves)) % len(self.moves)]
+        n = {"stand": self.stand, "held": HELD, "trick": TRICK, "sleep": SLEEP[int(phase * 2) % 2]}[look]
+        return self.cells[n]
 
     def picture(self, look: str = "move", phase: float = 0, face: float = 1, lean: int = 0, high: float = 1) -> Image.Image:
         """The square, with the middle of the standing pet in its middle. `high` squeezes it down to its feet."""

@@ -16,7 +16,7 @@ from PIL import ImageDraw
 
 from . import art
 from .bubble import Bubble, Card, Line, lowest
-from .figure import DOT, ROUND, SHOWN, Figure
+from .figure import DOT, SHOWN, Figure
 from .ground import Track, strips
 from .motion import JUMP, TRICKS, Motion, Pose, speed
 from .win import Sprite, away_seconds, keep_above_taskbar, monitors, pixels
@@ -157,9 +157,9 @@ class PetWindow:
 
     def picture(self, pose: Pose) -> bytes:
         n = lambda v, steps: round(v * steps) % steps / steps
-        asleep = pose.look == "sleep"
+        asleep, steps = pose.look == "sleep", len(self.figure.moves)
         phase = n(pose.phase, 16) if asleep else int(pose.phase * SHOWN) / SHOWN if pose.look.startswith("show") else \
-            int(pose.phase * ROUND) % ROUND / ROUND
+            int(pose.phase * steps) % steps / steps
         face = round(pose.face * 10) / 10
         high = round(pose.high * 40) / 40
         key = (pose.look, phase, face, pose.lean, high)
