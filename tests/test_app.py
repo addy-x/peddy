@@ -95,6 +95,13 @@ def test_the_picked_colour_is_kept_and_an_unknown_one_ignored(make):
     assert make({"colour": "무지개"}).hue() is None
 
 
+def test_a_coat_is_offered_and_kept_for_its_pet_only(make):
+    a = make({"pet": "Inky", "colour": "치즈"})
+    assert a.colour() == "치즈" and a.hue() is None and a.colours()[:3] == ("원래 색", "치즈", "고등어")
+    a.settings["pet"] = "Manto"
+    assert a.colour() == "원래 색" and "치즈" not in a.colours()
+
+
 WINDOW = pet.PetWindow   # `make` puts another in its place
 CLOCK = sources.Item("지금", ("12월 24일 목요일 오전 10:00",))
 LEFT = sources.Item("Gemini", ("5시간 80% 남음",), 0.8, gauge=(0.8, 0.9))

@@ -7,9 +7,10 @@ under the same name, it moves like a built-in one. That sheet may have more rows
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageStat
 
 from . import art
 
@@ -24,6 +25,8 @@ BEATS = {"Manto": 1.1, "Twirl": 2.4, "Mochi": 3.0, "Bloop": 0.8, "Echo": 0.8, "Z
 THICK = {"Twirl": 0.94, "Mochi": 0.88, "Bonk": 0.88, "Manto": 0.8}
 MELT = 0.3                   # while it turns, below this both sides show through each other
 SHOWN = 16                    # drawings in a row for a trick
+OTHER = 20                    # a hue this far from that of the body, of 256, is another colour
+PASTEL = 105, 250             # how strong and how bright a picked colour is, of 255
 DOT = 2                       # how large a dot is, at 100 % scaling
 # picked colour -> hue in degrees that the pet's main colour gets
 COLOURS = {"빨강": 2, "주황": 26, "노랑": 46, "초록": 130, "하늘": 190, "파랑": 218, "보라": 270, "분홍": 332}
@@ -39,13 +42,64 @@ def main_hue(img: Image.Image) -> int:
     return near.index(max(near))
 
 
-def recolour(img: Image.Image, degrees: float | None, main: int | None = None) -> Image.Image:
-    """The main colour gets this hue and the others move along; black, white and grey stay."""
+def slope(start: float, end: float) -> list[int]:
+    """A table for `point`: 0 up to `start`, 255 from `end`, and evenly between; the other way round if `end` is lower."""
+    return [round(255 * min(1.0, max(0.0, (x - start) / (end - start)))) for x in range(256)]
+
+
+def bent(at: float, to: float) -> list[int]:
+    """A table for `point` that turns `at` into `to` and keeps 0, 255 and the order."""
+    return [round(x * to / at if x <= at else to + (x - at) * (255 - to) / (255 - at)) for x in range(256)]
+
+
+@dataclass(frozen=True)
+class Body:
+    """The colour of the pet's body, each 0 to 255. `plain`: it is black, white or grey."""
+    hue: int             # of a white one: the tint of its white
+    strong: float
+    bright: float
+    plain: bool
+
+
+def body_of(img: Image.Image) -> Body:
+    h, s, v = img.convert("RGB").convert("HSV").split()
+    solid = img.getchannel("A").point(slope(199, 200))
+    coloured = ImageChops.multiply(ImageChops.multiply(s.point(slope(35, 36)), v.point(slope(90, 91))), solid)
+    if ImageStat.Stat(coloured).sum[0] < 0.3 * ImageStat.Stat(solid).sum[0]:
+        most = ImageStat.Stat(v, solid).median[0]          # outlines are few: this is the body
+        return Body(ImageStat.Stat(h, solid).median[0], 0, min(250, max(40, most)), True)
+    hue = main_hue(img)
+    near = ImageChops.multiply(coloured, h.point(lambda x: 255 * (abs((x - hue + 128) % 256 - 128) < OTHER)))
+    mask = near if near.getbbox() else solid
+    return Body(hue, *(min(250, max(30, ImageStat.Stat(c, mask).median[0])) for c in (s, v)), False)
+
+
+def recolour(img: Image.Image, degrees: float | None, body: Body | None = None) -> Image.Image:
+    """The body gets this hue in a pastel tone, with its shades kept. Everything of another colour stays as it is: the
+    outline, the eyes, a light belly, a beak, a toy."""
     if degrees is None:
         return img
-    move = round(degrees * 256 / 360) - (main_hue(img) if main is None else main)
-    h, s, v = img.convert("RGB").convert("HSV").split()
-    out = Image.merge("HSV", (h.point(lambda x: (x + move) % 256), s, v)).convert("RGB")
+    body = body or body_of(img)
+    rgb = img.convert("RGB")
+    h, s, v = rgb.convert("HSV").split()
+    strong, bright = PASTEL
+    bright -= 20 * max(0.0, 1 - abs(degrees - 130) / 50)       # green looks brighter than the others
+    if body.plain:
+        dark = body.bright < 128
+        part = ImageChops.multiply(s.point(slope(75, 50)), v.point(slope(body.bright * (0.45 if dark else 0.86), body.bright * (0.7 if dark else 0.92))))
+        if dark:
+            part = ImageChops.multiply(part, v.point(slope(body.bright * 2.2, body.bright * 1.7)))
+        else:       # white with another tint, like the face of the sheep
+            tinted = ImageChops.multiply(s.point(slope(10, 16)), h.point(lambda x: 255 * (abs((x - body.hue + 128) % 256 - 128) > 2 * OTHER)))
+            part = ImageChops.subtract(part, tinted)
+        s = v.point(lambda x: round(strong * (1 if dark else 1.25 - 0.45 * x / 255)))
+    else:
+        part = ImageChops.multiply(h.point(lambda x: round(255 * min(1.0, max(0.0, (OTHER - abs((x - body.hue + 128) % 256 - 128)) / 4)))),
+                                   s.point(slope(body.strong * 0.3, body.strong * 0.5)))
+        part = ImageChops.multiply(part, v.point(slope(body.bright * 0.35, body.bright * 0.55)))
+        s = s.point(bent(body.strong, strong))
+    painted = Image.merge("HSV", (Image.new("L", img.size, round(degrees * 256 / 360) % 256), s, v.point(bent(body.bright, bright)))).convert("RGB")
+    out = Image.composite(painted, rgb, part)
     out.putalpha(img.getchannel("A"))
     return out
 
@@ -74,7 +128,8 @@ class Figure:
     """`width` and `height` are of the pet as it stands."""
 
     def __init__(self, pet: art.Pet, width: int, height: int, hue: float | None = None, dot: int = 0) -> None:
-        row = (FRAMES if pet.path.parent == art.BUILT_IN else pet.path.parent / "frames") / f"{pet.path.stem}.png"
+        own = FRAMES if pet.path.parent == art.BUILT_IN else FRAMES / "coats" if pet.path.parent == art.BUILT_IN / "coats" else pet.path.parent / "frames"
+        row = own / f"{pet.path.stem}.png"
         self.framed, rows = row.is_file(), []
         if self.framed:
             sheet = Image.open(row).convert("RGBA")
@@ -92,9 +147,9 @@ class Figure:
         scale = min(width / w, height / h)
         self.width, self.height = round(w * scale), round(h * scale)
         self.below = below * scale                   # from the ground to the bottom edge of a drawing
-        main = main_hue(cells[0])
+        body = body_of(cells[0])
         size = max(1, round(cells[0].width * scale)), max(1, round(cells[0].height * scale))
-        ready = lambda drawings: [recolour(c, hue, main).resize(size, Image.LANCZOS) for c in drawings]
+        ready = lambda drawings: [recolour(c, hue, body).resize(size, Image.LANCZOS) for c in drawings]
         self.cells, self.shows = ready(cells), [ready(r) for r in rows[1:] if len(r) == SHOWN]
         self.dot, self.thick = dot, THICK.get(pet.name, 0.62)
         self.beat, self.stand = BEATS.get(pet.name, 2), TURN[0] if self.turns else STAND.get(pet.name, 0) if self.framed else 0

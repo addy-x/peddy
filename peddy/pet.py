@@ -72,7 +72,7 @@ class PetWindow:
 
     def figure_in(self, hue: float | None) -> Figure:
         p = self.app.px
-        return Figure(self.pet, p(SIZE[0]), p(SIZE[1]), hue, p(DOT) if self.app.dots() else 0)
+        return Figure(art.coated(self.pet, self.app.colour()), p(SIZE[0]), p(SIZE[1]), hue, p(DOT) if self.app.dots() else 0)
 
     def dress(self, figure: Figure) -> None:
         self.figure, self.side = figure, figure.side

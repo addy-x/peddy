@@ -44,15 +44,37 @@ def test_dots_are_square_and_have_hard_edges():
     assert img.tobytes() == img.resize((img.width // 2, img.height // 2), Image.NEAREST).resize(img.size, Image.NEAREST).tobytes()
 
 
-def test_colours_change_the_main_colour_only():
-    pet = PETS["Manto"]
-    plain = art.load(pet)
-    for name, hue in figure.COLOURS.items():
-        got = figure.main_hue(figure.recolour(plain, hue)) * 360 / 256
-        assert min(abs(got - hue), 360 - abs(got - hue)) < 8, name
+@pytest.mark.parametrize("name", PETS)
+def test_a_picked_colour_shows_on_the_body_of_every_pet(name):
+    plain = art.load(PETS[name])
     assert figure.recolour(plain, None) is plain
-    grey = Image.new("RGBA", (9, 9), (120, 120, 120, 255))
-    assert figure.recolour(grey, 200).getpixel((4, 4)) == (120, 120, 120, 255)
+    for colour, hue in figure.COLOURS.items():
+        h, s, v = figure.recolour(plain, hue).convert("RGB").convert("HSV").split()
+        body = [1 for a, b, c, d in zip(h.tobytes(), s.tobytes(), v.tobytes(), plain.getchannel("A").tobytes())
+                if d > 200 and b > 60 and c > 190 and abs((a * 360 / 256 - hue + 180) % 360 - 180) < 8]
+        assert len(body) > 0.25 * sum(plain.getchannel("A").histogram()[201:]), (name, colour)
+
+
+def test_other_colours_than_that_of_the_body_stay():
+    img = Image.new("RGBA", (100, 100), (90, 130, 200, 255))
+    others = {(10, 10): (250, 240, 220), (40, 10): (250, 190, 60), (70, 10): (20, 20, 30), (10, 60): (255, 255, 255)}
+    for (x, y), rgb in others.items():       # a belly, a beak, an outline, an eye
+        img.paste((*rgb, 255), (x, y, x + 15, y + 15))
+    out = figure.recolour(img, 332)
+    assert out.getpixel((50, 50))[0] > 240 and all(out.getpixel((x + 7, y + 7))[:3] == rgb for (x, y), rgb in others.items())
+
+
+def test_only_the_built_in_cat_has_coats(tmp_path):
+    cat = PETS["Inky"]
+    assert art.coats(cat) == ("치즈", "고등어") and art.coats(PETS["Manto"]) == () and art.coats(None) == ()
+    assert art.coated(cat, "분홍") is cat and art.coated(PETS["Manto"], "치즈") is PETS["Manto"]
+    plain = figure.Figure(cat, 60, 42)
+    for coat in art.coats(cat):
+        f = figure.Figure(art.coated(cat, coat), 60, 42)
+        assert f.framed and len(f.cells) == 16 and abs(f.width - plain.width) <= 4
+        assert different(art.icon(art.coated(cat, coat), 64), art.icon(cat, 64)) > 200
+    (tmp_path / "run-Inky.png").write_bytes(b"x")
+    assert art.coats(art.catalog((tmp_path,))["Inky"]) == ()
 
 
 def test_a_picture_of_your_own_is_drawn_as_a_whole(tmp_path):

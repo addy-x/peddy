@@ -168,7 +168,11 @@ class App:
 
     def colour(self) -> str:
         name = self.settings.get("colour")
-        return name if name in COLOURS else PLAIN
+        return name if name in self.colours() else PLAIN
+
+    def colours(self) -> tuple[str, ...]:
+        """What the colour menu offers for the picked pet."""
+        return PLAIN, *art.coats(self.pets.get(self.pet_name())), *COLOURS[1:]
 
     def hue(self) -> float | None:
         return self.shift if self.colour() == SHIFTING else figure.COLOURS.get(self.colour())
@@ -272,7 +276,7 @@ def tray_image(app: App):
     """The picked pet in its colour, or the default one if its picture cannot be opened."""
     try:
         hue = None if app.colour() == SHIFTING else app.hue()
-        return figure.recolour(art.icon(app.pets[app.pet_name()], 64), hue)
+        return figure.recolour(art.icon(art.coated(app.pets[app.pet_name()], app.colour()), 64), hue)
     except (OSError, ValueError, KeyError):
         return art.icon(art.catalog((art.BUILT_IN,))[art.DEFAULT], 64)
 
@@ -305,7 +309,7 @@ def tray_icon(app: App, *args):
     fonts = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Fonts"
 
     def line(text: str, name: str | None, picked: bool) -> int:
-        pet, hue, names = app.pets.get(name), None if app.colour() == SHIFTING else app.hue(), tuple(app.pets)
+        pet, hue, names = app.pets.get(name) and art.coated(app.pets[name], app.colour()), None if app.colour() == SHIFTING else app.hue(), tuple(app.pets)
         key = text, pet, hue, picked, names
         if key not in kept:
             try:
@@ -368,7 +372,7 @@ def run_tray(app: App):
         pystray.MenuItem("펫 보이기", lambda i, it: app.call(lambda: app.set_shown(not app.shown())),
                          checked=lambda it: app.shown(), default=True),
         pystray.MenuItem("캐릭터", pystray.Menu(pet_items)),
-        pystray.MenuItem("색", pystray.Menu(*map(colour_item, COLOURS))),
+        pystray.MenuItem("색", pystray.Menu(lambda: map(colour_item, app.colours()))),
         pystray.MenuItem("모양", pystray.Menu(style_item("부드럽게", "smooth"), style_item("도트", "dots"))),
         pystray.MenuItem("펫 속도", pace_menu("pet_pace")),
         pystray.MenuItem("글자 흐르는 속도", pace_menu("text_pace")),

@@ -34,8 +34,10 @@ PETS = {
     "yuzu": ("run-Yuzu", {}),
     "inky": ("run-Inky", {}),
     "coco": ("run-Coco", {}),
+    "inky-cheese": ("coats/run-Inky-cheese", {}),
+    "inky-mackerel": ("coats/run-Inky-mackerel", {}),
 }
-LINES = {name: 4 for name in ("bloop", "echo", "zip", "lotl", "maple", "nimbus", "pip", "yuzu", "inky", "coco")}
+LINES = {name: 4 for name in ("bloop", "echo", "zip", "lotl", "maple", "nimbus", "pip", "yuzu", "inky", "coco", "inky-cheese", "inky-mackerel")}
 # how much of the background's magenta is a colour of the pet itself: the black cat has a lilac outline
 OWN = {"inky": 30}
 # drawings with a light part that has no outline: the spinning propeller
@@ -165,7 +167,8 @@ def frames(sheet: Image.Image, colours: dict, lines: int = 3, own: int = 0, bare
 
 
 def main() -> None:
-    figure.FRAMES.mkdir(exist_ok=True)
+    for folder in (figure.FRAMES, art.BUILT_IN):
+        (folder / "coats").mkdir(parents=True, exist_ok=True)
     for source, (name, colours) in PETS.items():
         if sys.argv[1:] and source not in sys.argv[1:]:
             continue

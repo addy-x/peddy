@@ -9,7 +9,7 @@ peddy/pets/     the pets that come with the app, made by packaging/make_pets.py
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw
@@ -34,6 +34,21 @@ class Pet:
     path: Path
     hops: bool = False
     changed: int = 0    # so that a picture replaced under the same name is read again
+
+
+# coats of built-in pets, picked like a colour: name in the menu -> end of the file name in the folders coats
+COATS = {"Inky": {"치즈": "cheese", "고등어": "mackerel"}}
+
+
+def coats(pet: Pet | None) -> tuple[str, ...]:
+    return tuple(COATS.get(pet.name, ())) if pet and pet.path.parent == BUILT_IN else ()
+
+
+def coated(pet: Pet, colour: str) -> Pet:
+    """The same pet in the picked coat, if it has one of that name."""
+    if colour not in coats(pet):
+        return pet
+    return replace(pet, path=BUILT_IN / "coats" / f"{pet.path.stem}-{COATS[pet.name][colour]}.png")
 
 
 def read_name(stem: str) -> tuple[str, str]:
