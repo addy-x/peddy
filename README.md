@@ -215,7 +215,7 @@ AI Battery에서는 `~/.claude`의 `jam-usage.json`, `claude-usage.json`, 연결
 
 ### 그림
 
-기본 캐릭터의 동작 그림은 Gemini가 그린 `design/pet-motion`의 원본으로 `packaging/make_pets.py`가 만듭니다. Maple, Yuzu, Inky, Coco의 원본은 걷는 모습과 색 등을 손본 것입니다. Hugo는 완성된 그림을 `peddy/pets`와 `peddy/frames`에 바로 넣은 것이라 `make_pets.py`로 만들지 않습니다. 처음 시안은 `design/pet-concepts`에 있습니다.
+기본 캐릭터의 동작 그림은 Gemini가 그린 `design/pet-motion`의 원본으로 `packaging/make_pets.py`가 만듭니다. Maple, Yuzu, Inky, Coco의 원본은 걷는 모습과 색 등을 손본 것입니다. Hugo는 완성된 그림을 `peddy/pets`와 `peddy/frames`에 바로 넣은 것이라 `make_pets.py`로 만들지 않고, 걸음과 재주의 사이 그림만 `packaging/make_hugo.py`가 만듭니다(numpy 필요). 처음 시안은 `design/pet-concepts`에 있습니다.
 
 이 README의 그림은 앱의 그리기 코드에 예시 값을 넣어 만든 것입니다.
 

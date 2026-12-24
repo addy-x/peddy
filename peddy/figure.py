@@ -5,6 +5,7 @@ rows for its tricks. A picture of your own is one
 drawing; it hops, leans, breathes and does its trick as a whole. With a sheet of drawings in the folder frames beside it,
 under the same name, it moves like a built-in one. That sheet may have more rows, each a trick of 16 drawings.
 A second sheet, with "-moves" after the name, may give any number of drawings for one round of moving, for a smoother one.
+Hugo also has one with "-shows": its tricks with more drawings, in as many rows as it has tricks (packaging/make_hugo.py).
 """
 from __future__ import annotations
 
@@ -149,6 +150,12 @@ class Figure:
         if self.framed and more.is_file():
             sheet = Image.open(more).convert("RGBA")
             moves = [sheet.crop((x, 0, x + CELL, CELL)) for x in range(0, sheet.width - CELL + 1, CELL)]
+        shows, finer = [r for r in rows[1:] if len(r) == SHOWN], own / f"{pet.path.stem}-shows.png"
+        if shows and finer.is_file():
+            sheet = Image.open(finer).convert("RGBA")
+            side = sheet.height // len(shows)
+            shows = [[sheet.crop((x, y, x + side, y + side)) for x in range(0, sheet.width - side + 1, side)]
+                     for y in range(0, sheet.height - side + 1, side)]
         self.turns = len(cells) > TURN[-1]            # it has drawings of itself turning round
         scale = min(width / w, height / h)
         self.width, self.height = round(w * scale), round(h * scale)
@@ -156,7 +163,7 @@ class Figure:
         body = body_of(cells[0])
         size = max(1, round(cells[0].width * scale)), max(1, round(cells[0].height * scale))
         ready = lambda drawings: [recolour(c, hue, body).resize(size, Image.LANCZOS) for c in drawings]
-        self.cells, self.shows = ready(cells), [ready(r) for r in rows[1:] if len(r) == SHOWN]
+        self.cells, self.shows = ready(cells), [ready(r) for r in shows]
         self.moves = ready(moves) or self.cells[:ROUND]
         self.dot, self.thick = dot, THICK.get(pet.name, 0.62)
         self.beat, self.stand = BEATS.get(pet.name, 2), TURN[0] if self.turns else STAND.get(pet.name, 0) if self.framed else 0
@@ -170,7 +177,8 @@ class Figure:
         if not self.framed:
             return self.cells[0]
         if look.startswith("show"):
-            return self.shows[int(look[4:])][min(SHOWN - 1, int(phase * SHOWN))]
+            show = self.shows[int(look[4:])]
+            return show[min(len(show) - 1, int(phase * len(show)))]
         if look == "move":
             return self.moves[int(phase * len(self.moves)) % len(self.moves)]
         n = {"stand": self.stand, "held": HELD, "trick": TRICK, "sleep": SLEEP[int(phase * 2) % 2]}[look]

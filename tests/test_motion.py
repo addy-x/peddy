@@ -172,3 +172,12 @@ def test_the_drawn_tricks_of_a_built_in_pet_take_their_own_time():
     m.do_trick()
     looks = [m.step(0.02, 80, 0, 3000, 11).look for _ in range(round(TRICKS["Hugo"].seconds / 0.02) + 3)]
     assert looks.count(f"show{m.show}") * 0.02 == pytest.approx(TRICKS["Hugo"].seconds, abs=0.05)
+
+
+def test_a_drawn_walk_does_not_rock_and_ends_with_both_feet_down():
+    m = Motion(False, 1500, rng=random.Random(3), shows=4, drawn=True)
+    poses = [m.step(0.02, 80, 0, 3000, 11) for _ in range(6000)]
+    walks = [p for p in poses if p.look == "move" and abs(p.face) == 1]
+    assert len(walks) > 500 and all(p.lean == 0 and p.up == 0 for p in walks)
+    ends = [a.phase % 0.5 for a, b in zip(poses, poses[1:]) if a.look == "move" and b.look == "stand"]
+    assert ends and all(e > 0.4 for e in ends)     # just before a foot passes the other, as when it stands

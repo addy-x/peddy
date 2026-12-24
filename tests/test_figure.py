@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from PIL import Image, ImageChops, ImageFilter
+from PIL import Image, ImageChops, ImageFilter, ImageStat
 
 from peddy import art, figure
 from peddy.motion import TRICKS
@@ -88,9 +88,20 @@ def test_a_picture_of_your_own_is_drawn_as_a_whole(tmp_path):
     assert f.picture("move", 0).tobytes() == f.picture("sleep", 0.5).tobytes()
 
 
-def test_hugo_has_four_tricks_and_is_not_made_by_the_script():
+def test_hugo_has_four_tricks_that_begin_as_it_stands():
     f = figure.Figure(PETS["Hugo"], 60, 42)
-    assert len(f.shows) == 4 and all(c.getbbox() for r in f.shows for c in r)
+    assert len(f.shows) == 4 and all(len(r) > 3 * figure.SHOWN and all(c.getbbox() for c in r) for r in f.shows)
+    assert all(different(r[0], f.cells[f.stand]) < 0.05 * f.width * f.height for r in f.shows)     # each begins as it stands
+
+
+def test_hugo_walks_without_a_jump_between_two_drawings():
+    f = figure.Figure(PETS["Hugo"], 60, 42)
+    apart = [ImageStat.Stat(ImageChops.difference(a, b)).mean[3] for a, b in zip(f.moves, f.moves[1:] + f.moves[:1])]
+    old = [ImageStat.Stat(ImageChops.difference(a, b)).mean[3] for a, b in zip(f.cells[:8], f.cells[1:8] + f.cells[:1])]
+    assert len(f.moves) == 24 and max(apart) < 0.4 * max(old)
+
+
+def test_hugo_is_not_made_by_the_script():
     script = (Path(__file__).parent.parent / "packaging" / "make_pets.py").read_text("utf-8")
     assert "run-Coco" in script and "run-Hugo" not in script     # it would write over the finished drawings
 

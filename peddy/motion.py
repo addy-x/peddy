@@ -9,7 +9,8 @@ from typing import Callable
 FAST, SLOW = 95, 14      # pixels a second with everything left, and with almost nothing left
 PUSH = 130               # how fast it speeds up and slows down, pixels a second each second
 STRIDE = 52              # pixels a runner covers with one round of its legs (two steps)
-STRIDES = {"Hugo": 34}   # upright on short legs: with longer steps its feet would slide
+STRIDES = {"Hugo": 26}   # upright on short legs: with longer steps its feet would slide
+STROLL = {"Hugo": 0.8}   # times the speed of the others: it does not scurry
 REACH = 40               # pixels a crawler covers each time it reaches forward and gathers itself again
 STICKY = 0.5             # how fast it is, of the speed of the others
 TURN = 3.4               # turning round takes 2 / TURN seconds
@@ -158,7 +159,7 @@ TRICKS = {"Bonk": Trick(1.3, _somersault), "Donut": Trick(2.0, _wheel), "Tank": 
           "Bloop": Trick(2.8, _puff), "Echo": Trick(1.8, _breach), "Zip": Trick(1.4, _somersault), "Lotl": Trick(1.8, _cheer),
           "Maple": Trick(1.9, _pounce), "Nimbus": Trick(2.2, _wheel), "Pip": Trick(1.9, _slide),
           "Yuzu": Trick(3.0, _bask), "Inky": Trick(2.4, _stretch), "Coco": Trick(2.2, _prance),
-          "Hugo": Trick(3.4, _jump)}   # Hugo has four rows of drawings instead; this is how long each takes
+          "Hugo": Trick(4.0, _jump)}   # Hugo has four rows of drawings instead; this is how long each takes
 JUMP = Trick(1.0, _jump)
 SHOW = 2.4                # seconds a row of drawings for a trick takes in a pet of your own
 
@@ -178,9 +179,10 @@ class Motion:
     `step` moves it on."""
 
     def __init__(self, flies: bool, x: float, trick: Trick = JUMP, beat: float = 2, rng: random.Random | None = None,
-                 crawls: bool = False, shows: int = 0, stride: float = STRIDE) -> None:
+                 crawls: bool = False, shows: int = 0, stride: float = STRIDE, stroll: float = 1, drawn: bool = False) -> None:
         self.flies, self.x, self.trick, self.beat, self.crawls = flies, x, trick, beat, crawls
-        self.stride = stride
+        self.stride, self.stroll = stride, stroll
+        self.drawn = drawn       # its drawings already go up and down and sway with each step
         self.stay = False        # it walks, looks around and does its tricks in one place
         self.shows, self.show = shows, 0     # how many tricks are rows of drawings, and which one it does now
         self.rng = rng or random.Random()
@@ -255,6 +257,7 @@ class Motion:
             self.stay, self.goal = stay, None
         if self.crawls:
             pace *= STICKY
+        pace *= self.stroll
         before = self.x
         self.room = room
         if self.nap > 0:
@@ -343,10 +346,17 @@ class Motion:
 
     def running(self, dt: float, room: float, resting: bool, act: Act) -> Pose:
         pace = abs(self.v)
+        if self.drawn and self.phase and pace <= 4 and self.trick_u is None and not self.off_up:   # puts its foot down first
+            half = int(self.phase * 2)
+            self.phase += 1.2 * dt
+            if int(self.phase * 2) == half:
+                return self.pose(0, 0, act.high, act)
         if pace <= 4:   # stands, or does a trick
             self.phase = 0.0
             return self.pose(2 * act.up * room, 0, self.breath() * act.high, act, "move" if act.up else "stand")
         self.phase = (self.phase + max(0.5, pace / self.stride) * dt) % 1
+        if self.drawn:
+            return self.pose(0, 0, act.high, act)
         step = abs(math.sin(2 * math.pi * self.phase))    # up and down with each of the two steps
         fast = min(1.0, pace / FAST)
         return self.pose(0.35 * room * step * fast, 3 * math.sin(4 * math.pi * self.phase) * fast, act.high, act)

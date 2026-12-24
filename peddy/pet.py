@@ -16,9 +16,9 @@ from PIL import ImageDraw
 
 from . import art
 from .bubble import Bubble, Card, Line, lowest
-from .figure import DOT, SHOWN, Figure
+from .figure import DOT, ROUND, Figure
 from .ground import Track, strips
-from .motion import JUMP, STRIDE, STRIDES, TRICKS, Motion, Pose, speed
+from .motion import JUMP, STRIDE, STRIDES, STROLL, TRICKS, Motion, Pose, speed
 from .win import Sprite, away_seconds, keep_above_taskbar, monitors, pixels
 
 FRAME_MS = 22
@@ -66,10 +66,12 @@ class PetWindow:
             place = app.stays_at()
             if place is None:
                 place = main / app.s + random.uniform(-300, 300)
+            ours = pet.path.parent == art.BUILT_IN
             self.motion = Motion(pet.flies, place, TRICKS.get(pet.name, JUMP)
-                                 if pet.path.parent == art.BUILT_IN else JUMP, self.figure.beat,
+                                 if ours else JUMP, self.figure.beat,
                                  crawls=pet.crawls, shows=len(self.figure.shows),
-                                 stride=STRIDES.get(pet.name, STRIDE) if pet.path.parent == art.BUILT_IN else STRIDE)
+                                 stride=STRIDES.get(pet.name, STRIDE) if ours else STRIDE,
+                                 stroll=STROLL.get(pet.name, 1) if ours else 1, drawn=len(self.figure.moves) > ROUND)
             self.look()
         except Exception:
             top.destroy()
@@ -161,7 +163,8 @@ class PetWindow:
     def picture(self, pose: Pose) -> bytes:
         n = lambda v, steps: round(v * steps) % steps / steps
         asleep, steps = pose.look == "sleep", len(self.figure.moves)
-        phase = n(pose.phase, 16) if asleep else int(pose.phase * SHOWN) / SHOWN if pose.look.startswith("show") else \
+        shown = len(self.figure.shows[int(pose.look[4:])]) if pose.look.startswith("show") else 0
+        phase = n(pose.phase, 16) if asleep else (int(pose.phase * shown) + 0.5) / shown if shown else \
             int(pose.phase * steps) % steps / steps
         face = round(pose.face * 10) / 10
         high = round(pose.high * 40) / 40
