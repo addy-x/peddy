@@ -162,9 +162,49 @@ def step(p):
     im.alpha_composite(moved(leg,HIP,n,1-.16*nl,0,y))
     limb(im,(SHN[0]+roll*1.7,SHN[1]+y),hand(SHN,-6-26*w),1,BL)
     im.alpha_composite(moved(head,NECK,-roll*.5+1.2*math.sin(4*math.pi*p-.9),1,roll*1.9,y+.9*math.sin(4*math.pi*p-.6)+.6)); return im
+def tidy(c):
+    """The front drawing with the clean line of the others: its outline is kept, evened and made the same on both sides;
+    what is inside is drawn anew."""
+    k=4; n=340*k; line,body,dark=(26,26,44),(137,154,173),(112,130,152)
+    a=c.getchannel("A").resize((n,n),Image.BICUBIC)
+    b=a.getbbox(); a=ImageChops.offset(a,n//2-(b[0]+b[2])//2,0)
+    a=Image.blend(a,a.transpose(Image.FLIP_LEFT_RIGHT),.5).filter(ImageFilter.GaussianBlur(11)).point(lambda v:255*(v>127))
+    inside=a.filter(ImageFilter.GaussianBlur(4)).point(lambda v:255*(v>127)).filter(ImageFilter.MinFilter(17))
+    im=Image.new("RGB",(n,n),body); d=ImageDraw.Draw(im); X=170
+    p=lambda pts:[(x*k,y*k) for x,y in pts]
+    def smooth(pts):
+        out=[]; q=[pts[0]]+pts+[pts[-1]]
+        for i in range(1,len(q)-2):
+            for t in range(16):
+                t/=16; out.append(tuple(.5*(2*q[i][j]+(q[i+1][j]-q[i-1][j])*t+(2*q[i-1][j]-5*q[i][j]+4*q[i+1][j]-q[i+2][j])*t*t+(3*q[i][j]-q[i-1][j]-3*q[i+1][j]+q[i+2][j])*t**3) for j in (0,1)))
+        return out+[pts[-1]]
+    def stroke(pts,w,col=line):
+        for x,y in p(smooth(pts)): d.ellipse((x-w*k/2,y-w*k/2,x+w*k/2,y+w*k/2),fill=col)
+    def oval(x,y,rx,ry,col): d.ellipse(((x-rx)*k,(y-ry)*k,(x+rx)*k,(y+ry)*k),fill=col)
+    def both(f):
+        for s in (-1,1): f(lambda x,y,s=s:(X+s*x,y))
+    oval(X,176,40,9,dark); oval(X,150,50,28.5,body)                  # the shade under the head
+    both(lambda m: oval(*m(43,65),7,8,(160,150,152)))                                  # ears
+    both(lambda m: oval(*m(0,232),40,31,(199,193,188)))
+    stroke([(166,246),(170,248.5),(174,246)],1.6,dark)
+    stroke([(124,167),(146,177),(170,179),(194,177),(216,167)],3)                   # neck
+    both(lambda m: stroke([m(48,194),m(51,212),m(54,230),m(54,246)],3))                 # arms
+    both(lambda m: [stroke([m(x,249),m(x+.4,253)],1.6) for x in (60,65)])
+    both(lambda m: d.polygon(p(smooth([m(22,157),m(23,163),m(27,164.5),m(31,162),m(31,155)])),fill=(245,243,238)))     # teeth
+    both(lambda m: stroke([m(22,157),m(23,163),m(27,164.5),m(31,162),m(31,155)],1.8))
+    d.polygon(p(smooth([(126,140),(131,122),(148,114),(170,117),(192,114),(209,122),(214,140),(205,154),(188,158),(170,154),(152,158),(135,154),(126,140)])),fill=(170,165,166))
+    stroke([(124,139),(128,149),(138,156),(153,158),(170,154),(187,158),(202,156),(212,149),(216,139)],3)
+    both(lambda m: (oval(*m(18,125),5,4.2,line),oval(*m(17.5,126.2),3,2.3,(120,116,124))))
+    both(lambda m: (oval(*m(22,104),7,5,(236,238,240)),oval(*m(20.5,104.5),3.6,4,line),oval(*m(19.6,103.4),1.1,1.1,(255,255,255)),
+                    d.polygon(p([m(13,96),m(31,96),m(31,102.5),m(13,103.5)]),fill=body),stroke([m(14.5,103.5),m(22,102),m(30,102)],2.6),stroke([m(16,110),m(22,111),m(28,109.5)],1.4,dark)))
+    both(lambda m: d.polygon(p(smooth([m(13,93),m(14,87.5),m(24,82.5),m(33,83.5),m(35,87),m(26,89.5),m(17,93.5),m(13,93)])),fill=line))
+    for x in (127,136,145,195,204,213):                                                   # toes
+        d.pieslice(((x-4)*k,290*k,(x+4)*k,304*k),180,360,fill=(245,243,238)); stroke([(x-4.2,298),(x-3,292.5),(x,290.5),(x+3,292.5),(x+4.2,298)],1.6)
+    o=Image.new("RGB",(n,n),line); o.paste(im,(0,0),inside); o.putalpha(a)
+    return o.resize((340,340),Image.LANCZOS)
 def seen_from_front(tall):
     c=cutout(strip.crop((340,0,680,H))); c=c.crop(c.getbbox()); c=c.resize((round(c.width*tall/c.height),tall),Image.LANCZOS)
-    o=Image.new("RGBA",(340,340)); o.paste(c,(170-c.width//2,301-tall)); return o
+    o=Image.new("RGBA",(340,340)); o.paste(c,(170-c.width//2,301-tall)); return tidy(o)
 def held():
     """Hanging from the mouse: arms up, legs apart."""
     return cell(moved(doll(dict(n=(62,150),f=(278,150),ln=-17,lf=17,hr=5,yawn=.8)),(168,200),-6))
