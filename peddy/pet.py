@@ -16,7 +16,7 @@ from PIL import ImageDraw
 
 from . import art
 from .bubble import Bubble, Card, Line, lowest
-from .figure import DOT, ROUND, Figure
+from .figure import DOT, ROUND, SHOWN, Figure
 from .ground import Track, strips
 from .motion import JUMP, TRICKS, Motion, Pose, speed
 from .win import Sprite, away_seconds, keep_above_taskbar, monitors, pixels
@@ -62,7 +62,8 @@ class PetWindow:
             left, _, right, bottom = monitors()[0]
             main = self.track.nearest((left + right) / 2, bottom)   # starts on the main monitor
             self.motion = Motion(pet.flies, main / app.s + random.uniform(-300, 300), TRICKS.get(pet.name, JUMP)
-                                 if pet.path.parent == art.BUILT_IN else JUMP, self.figure.beat)
+                                 if pet.path.parent == art.BUILT_IN else JUMP, self.figure.beat,
+                                 hops=pet.hops, shows=len(self.figure.shows))
             self.look()
         except Exception:
             top.destroy()
@@ -144,12 +145,13 @@ class PetWindow:
                                 sleep=self.sleepy or self.app.sleeping)
         x, ground, strip = self.track.at(self.motion.x * s)
         self.area, self.roof = strip.area, round(ground - self.figure.height - (ROOM + 5) * s)
-        return x + self.motion.off_x * s, ground + (1 - pose.up) * s - self.figure.height / 2, pose
+        return x + (pose.x - self.motion.x) * s, ground + (1 - pose.up) * s - self.figure.height / 2, pose
 
     def picture(self, pose: Pose) -> bytes:
         n = lambda v, steps: round(v * steps) % steps / steps
         asleep = pose.look == "sleep"
-        phase = n(pose.phase, 16) if asleep else int(pose.phase * ROUND) % ROUND / ROUND
+        phase = n(pose.phase, 16) if asleep else int(pose.phase * SHOWN) / SHOWN if pose.look.startswith("show") else \
+            int(pose.phase * ROUND) % ROUND / ROUND
         face = round(pose.face * 10) / 10
         high = round(pose.high * 40) / 40
         key = (pose.look, phase, face, pose.lean, high)

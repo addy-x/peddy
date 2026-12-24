@@ -1,7 +1,7 @@
 """The pet pictures: which ones there are, and getting them ready to draw.
 
-A pet is one picture, and its file name says the rest: "run-말.png" runs on the taskbar, "fly-드래곤.png"
-flies over it; without "run-" or "fly-" it runs. The character looks to the right. A picture with a see-through
+A pet is one picture, and its file name says the rest: "run-말.png" runs on the taskbar, "hop-젤리.png" gets about in
+hops, "fly-드래곤.png" flies over it; without any of these it runs. The character looks to the right. A picture with a see-through
 background is used as it is; from any other one the plain background is removed.
 
 peddy/pets/     the pets that come with the app, made by packaging/make_pets.py
@@ -32,15 +32,16 @@ class Pet:
     name: str
     flies: bool
     path: Path
+    hops: bool = False
     changed: int = 0    # so that a picture replaced under the same name is read again
 
 
-def read_name(stem: str) -> tuple[str, bool]:
-    """'fly-드래곤' -> ('드래곤', True)."""
+def read_name(stem: str) -> tuple[str, str]:
+    """'fly-드래곤' -> ('드래곤', 'fly')."""
     kind, dash, name = stem.partition("-")
-    if dash and name.strip() and kind.strip().lower() in ("run", "fly"):
-        return name.strip(), kind.strip().lower() == "fly"
-    return stem.strip(), False
+    if dash and name.strip() and kind.strip().lower() in ("run", "hop", "fly"):
+        return name.strip(), kind.strip().lower()
+    return stem.strip(), "run"
 
 
 def catalog(folders: tuple[Path, ...] | None = None) -> dict[str, Pet]:
@@ -51,7 +52,8 @@ def catalog(folders: tuple[Path, ...] | None = None) -> dict[str, Pet]:
         try:
             for f in folder.iterdir():
                 if f.suffix.lower() in TYPES and f.is_file():
-                    pets.append(Pet(*read_name(f.stem), f, f.stat().st_mtime_ns))
+                    name, kind = read_name(f.stem)
+                    pets.append(Pet(name, kind == "fly", f, kind == "hop", f.stat().st_mtime_ns))
         except OSError:
             pass  # no such folder, or a file that went away meanwhile
         for pet in sorted(pets, key=lambda p: (p.name != DEFAULT, p.flies, p.name)):

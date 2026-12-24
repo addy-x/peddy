@@ -64,6 +64,31 @@ def test_a_picture_of_your_own_is_drawn_as_a_whole(tmp_path):
     assert f.picture("move", 0).tobytes() == f.picture("sleep", 0.5).tobytes()
 
 
+def own_sheet(folder, columns, rows):
+    """A pet of your own whose drawings are blocks, each of another height."""
+    (folder / "frames").mkdir()
+    sheet = Image.new("RGBA", (340 * columns, 340 * rows))
+    for n in range(columns * rows):
+        x, y = n % columns * 340, n // columns * 340
+        sheet.paste((200, 40, 40, 255), (x + 100, y + 200 - 2 * n, x + 240, y + 300))
+    sheet.save(folder / "frames" / "hop-젤리.png")
+    sheet.crop((100, 200, 240, 300)).save(folder / "hop-젤리.png")
+    return art.catalog((folder,))["젤리"]
+
+
+def test_drawings_of_your_own_move_and_each_further_row_is_a_trick(tmp_path):
+    f = figure.Figure(own_sheet(tmp_path, 16, 3), 60, 42)
+    assert f.framed and len(f.cells) == 16 and len(f.shows) == 2
+    assert f.picture("move", 0).tobytes() != f.picture("move", 0.5).tobytes()
+    drawn = [f.drawing(f"show{r}", k / 16) for r in (0, 1) for k in range(16)]
+    assert all(a is b for a, b in zip(drawn, f.shows[0] + f.shows[1])) and f.drawing("show1", 1.0) is f.shows[1][15]
+
+
+def test_a_sheet_of_the_wrong_size_is_refused(tmp_path):
+    with pytest.raises(ValueError):
+        figure.Figure(own_sheet(tmp_path, 5, 1), 60, 42)
+
+
 @pytest.mark.parametrize("name", PETS)
 def test_turning_round_keeps_its_body_and_has_no_jump(name):
     f = figure.Figure(PETS[name], 60, 42)

@@ -3,7 +3,7 @@ import random
 import pytest
 
 from peddy.bubble import WAIT_S, lowest, run as moved
-from peddy.motion import FAST, JUMP, LOOP, NAP_EVERY, NEAR, TRICKS, Motion, speed
+from peddy.motion import FAST, JUMP, LOOP, NAP_EVERY, NEAR, SHOW, TRICKS, Motion, speed
 from peddy.sources import Item
 
 DT, ROOM = 0.02, 8
@@ -118,3 +118,24 @@ def test_the_loop_is_a_way_through_the_air_with_the_nose_in_front(look):
     assert 150 <= top.lean % 360 <= 210          # upside down at the top
     turns = [(b.lean - a.lean) % 360 for a, b in zip(poses, poses[1:])]
     assert all(t < 45 or t > 340 for t in turns)
+
+
+def test_a_hopper_moves_only_in_the_air_and_finishes_its_hop():
+    m = Motion(False, 1500, rng=random.Random(4), hops=True)
+    m.trick_in = 999
+    poses = run(m, 120, left=1000, right=2000)
+    ground = [(a, b) for a, b in zip(poses, poses[1:]) if a.up == b.up == 0 and a.look == b.look == "move" and a.face == b.face]
+    assert len(ground) > 100 and max(abs(b.x - a.x) for a, b in ground) < 0.6
+    assert max(p.up for p in poses) > ROOM and all(p.up == 0 for p in poses if p.look == "stand" and abs(p.face) == 1)
+
+
+def test_tricks_of_drawings_run_through_their_row_and_all_get_their_turn():
+    m, seen = Motion(False, 1500, rng=random.Random(2), hops=True, shows=3), set()
+    for _ in range(20):
+        m.do_trick()
+        poses = [p for p in run(m, SHOW + 0.1) if p.look.startswith("show")]
+        assert len({p.look for p in poses}) == 1 and poses[-1].phase > 0.98
+        assert [p.phase for p in poses] == sorted(p.phase for p in poses) and all(p.high == 1 and p.lean == 0 for p in poses)
+        seen.add(poses[0].look)
+        run(m, 1)
+    assert seen == {"show0", "show1", "show2"} and m.trick_u is None
