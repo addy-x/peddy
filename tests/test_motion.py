@@ -120,17 +120,32 @@ def test_the_loop_is_a_way_through_the_air_with_the_nose_in_front(look):
     assert all(t < 45 or t > 340 for t in turns)
 
 
-def test_a_hopper_moves_only_in_the_air_and_finishes_its_hop():
-    m = Motion(False, 1500, rng=random.Random(4), hops=True)
+def test_a_crawler_stays_on_the_ground_and_glides_in_pulls():
+    m = Motion(False, 1500, rng=random.Random(4), crawls=True)
     m.trick_in = 999
     poses = run(m, 120, left=1000, right=2000)
-    ground = [(a, b) for a, b in zip(poses, poses[1:]) if a.up == b.up == 0 and a.look == b.look == "move" and a.face == b.face]
-    assert len(ground) > 100 and max(abs(b.x - a.x) for a, b in ground) < 0.6
-    assert max(p.up for p in poses) > ROOM and all(p.up == 0 for p in poses if p.look == "stand" and abs(p.face) == 1)
+    going = [(a, b) for a, b in zip(poses, poses[1:]) if a.look == b.look == "move" and a.phase < b.phase and a.face == b.face]
+    assert all(p.lean == 0 for p in poses) and all(a.up == 0 for a, _ in going) and len(going) > 1000
+    fast = [abs(b.x - a.x) for a, b in going if 0.4 < a.phase < 0.6]
+    slow = [abs(b.x - a.x) for a, b in going if a.phase < 0.08 or a.phase > 0.92]
+    assert sum(fast) / len(fast) > 3 * sum(slow) / len(slow)
+    assert max(abs(b.x - a.x) for a, b in zip(poses, poses[1:])) < FAST * DT      # never a jump
+
+
+@pytest.mark.parametrize("kind", [{"flies": False}, {"flies": True}, {"flies": False, "crawls": True}])
+def test_in_one_place_it_still_walks_turns_and_does_tricks(kind):
+    m = Motion(x=1500, trick=TRICKS["Donut"], rng=random.Random(7), **kind)
+    poses = run(m, 240, stay=True)
+    assert all(abs(p.x - 1500) < 1 for p in poses) and m.x == 1500
+    assert len({round(p.phase, 1) for p in poses if p.look == "move"}) > 5 and {-1, 1} <= {p.face for p in poses}
+    assert any(p.look == "trick" for p in poses)
+    m.drop(1800, 0, 0)
+    assert run(m, 20, stay=True)[-1].x == 1800
+    assert len({round(p.x) for p in run(m, 60)}) > 50        # let go, it goes about again
 
 
 def test_tricks_of_drawings_run_through_their_row_and_all_get_their_turn():
-    m, seen = Motion(False, 1500, rng=random.Random(2), hops=True, shows=3), set()
+    m, seen = Motion(False, 1500, rng=random.Random(2), crawls=True, shows=3), set()
     for _ in range(20):
         m.do_trick()
         poses = [p for p in run(m, SHOW + 0.1) if p.look.startswith("show")]

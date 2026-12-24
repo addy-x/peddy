@@ -227,6 +227,17 @@ class App:
             self.pet.motion.wake()
         self.changed()
 
+    def stays_at(self) -> float | None:
+        """Where on the taskbar the pet has to stay, or None if it may go anywhere."""
+        x = self.settings.get("stay")
+        return x if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+
+    def set_staying(self, on: bool) -> None:
+        if on and not self.pet:
+            return
+        self.settings["stay"] = round(self.pet.motion.x) if on else None
+        self.save()
+
     def set_shown(self, on: bool) -> None:
         self.settings["shown"] = on
         self.save()
@@ -377,6 +388,8 @@ def run_tray(app: App):
         pystray.MenuItem("펫 속도", pace_menu("pet_pace")),
         pystray.MenuItem("글자 흐르는 속도", pace_menu("text_pace")),
         pystray.MenuItem("재주 부리기", lambda i, it: app.call(app.do_trick), enabled=lambda it: app.shown()),
+        pystray.MenuItem("제자리에 두기", lambda i, it: app.call(lambda: app.set_staying(app.stays_at() is None)),
+                         checked=lambda it: app.stays_at() is not None, enabled=lambda it: app.shown()),
         pystray.MenuItem("재우기", lambda i, it: app.call(lambda: app.set_sleeping(not app.sleeping)),
                          checked=lambda it: app.sleeping, enabled=lambda it: app.shown()),
         pystray.Menu.SEPARATOR,

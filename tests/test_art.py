@@ -20,11 +20,11 @@ def test_the_built_in_pets():
 
 
 def test_a_picture_in_the_folder_is_a_new_pet(tmp_path):
-    for name in ("run-말.png", "fly-드래곤.PNG", "hop-젤리.png", "불사조.jpg", "notes.txt"):
+    for name in ("run-말.png", "fly-드래곤.PNG", "crawl-젤리.png", "불사조.jpg", "notes.txt"):
         (tmp_path / name).write_bytes(b"x")
     pets = art.catalog((tmp_path, tmp_path / "missing"))
     assert {n: p.flies for n, p in pets.items()} == {"말": False, "불사조": False, "젤리": False, "드래곤": True}
-    assert [n for n, p in pets.items() if p.hops] == ["젤리"]
+    assert [n for n, p in pets.items() if p.crawls] == ["젤리"]
 
 
 def test_your_own_picture_replaces_one_with_the_same_name(tmp_path):

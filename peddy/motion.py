@@ -9,7 +9,8 @@ from typing import Callable
 FAST, SLOW = 95, 14      # pixels a second with everything left, and with almost nothing left
 PUSH = 130               # how fast it speeds up and slows down, pixels a second each second
 STRIDE = 52              # pixels a runner covers with one round of its legs (two steps)
-LEAP, LEAPS = 50, 1.3    # pixels a hopper covers with one hop, and the fewest hops a second
+REACH = 40               # pixels a crawler covers each time it reaches forward and gathers itself again
+STICKY = 0.5             # how fast it is, of the speed of the others
 TURN = 3.4               # turning round takes 2 / TURN seconds
 NEAR = 70                # after you have put it somewhere it stays this close
 NEAR_S = 10 * 60         # for this long
@@ -175,8 +176,9 @@ class Motion:
     `step` moves it on."""
 
     def __init__(self, flies: bool, x: float, trick: Trick = JUMP, beat: float = 2, rng: random.Random | None = None,
-                 hops: bool = False, shows: int = 0) -> None:
-        self.flies, self.x, self.trick, self.beat, self.hops = flies, x, trick, beat, hops
+                 crawls: bool = False, shows: int = 0) -> None:
+        self.flies, self.x, self.trick, self.beat, self.crawls = flies, x, trick, beat, crawls
+        self.stay = False        # it walks, looks around and does its tricks in one place
         self.shows, self.show = shows, 0     # how many tricks are rows of drawings, and which one it does now
         self.rng = rng or random.Random()
         self.goal: float | None = None
@@ -184,7 +186,7 @@ class Motion:
         self.pause = 0.5
         self.v = 0.0
         self.face = self.look = self.rng.choice((-1, 1))   # `look` is the way it wants to face
-        self.phase = 0.0         # of a runner's legs, a hopper's hop, or a flyer's wing beat
+        self.phase = 0.0         # of a runner's legs, a crawler's reach, or a flyer's wing beat
         self.clock = self.rng.uniform(0, 100)
         self.height = 1.0        # 1 = flying, 0 = landed
         self.near: float | None = None   # where you put it
@@ -214,8 +216,6 @@ class Motion:
         self.x = self.near = x
         self.near_for, self.goal, self.pause = NEAR_S, None, 2.0
         self.off_x, self.off_up, self.fall, self.tilt = off_x, off_up, 0.0, 0.0
-        if self.hops:
-            self.phase = 0.0
 
     # ---- on its own
 
@@ -231,20 +231,28 @@ class Motion:
             self.trick_u, self.look = 0.0, 1 if self.face >= 0 else -1
 
     def choose(self, left: float, right: float) -> None:
+        self.gait = self.rng.uniform(0.65, 1.1)
+        if self.stay:
+            self.goal = self.x + self.rng.choice((-1, 1)) * self.rng.uniform(80, 400)
+            return
         if self.near is not None:
             left, right = max(left, self.near - NEAR), min(right, self.near + NEAR)
         if self.rng.random() < 0.3 or right - left < 500:
             self.goal = self.rng.uniform(left, max(left, right))
         else:  # mostly not far; now and then anywhere, also on another monitor
             self.goal = max(left, min(right, self.x + self.rng.choice((-1, 1)) * self.rng.uniform(120, 600)))
-        self.gait = self.rng.uniform(0.65, 1.1)
 
     def step(self, dt: float, pace: float, left: float, right: float, room: float, still: bool = False,
-             sleep: bool = False) -> Pose:
+             sleep: bool = False, stay: bool = False) -> Pose:
         """`pace` in pixels a second; `room`: how high it goes over the taskbar (twice that in a trick); `still` holds it in
         place, e.g. while its bubble is open; `sleep`: it should sleep now. It also takes a nap now and then, and
-        sleeps when nothing is left."""
+        sleeps when nothing is left. `stay`: it does all that in one place."""
         self.clock += dt
+        if stay != self.stay:
+            self.stay, self.goal = stay, None
+        if self.crawls:
+            pace *= STICKY
+        before = self.x
         self.room = room
         if self.nap > 0:
             self.nap -= dt
@@ -271,10 +279,13 @@ class Motion:
             want = self.wander(dt, pace, left, right)
         self.v = towards(self.v, want, PUSH * dt * (2 if still else 1))
         self.x += self.v * dt
+        if self.stay:       # the ground moves back under it, and the place it goes to comes closer
+            self.goal = None if self.goal is None else self.goal - (self.x - before)
+            self.x = before
         if not left <= self.x <= right:
             self.x, self.v, self.goal = max(left, min(self.x, right)), 0.0, None
         self.face = towards(self.face, self.look, TURN * dt)
-        pose = self.flying(dt, pace, room, resting, act) if self.flies else self.hopping(dt, room, act) if self.hops else \
+        pose = self.flying(dt, pace, room, resting, act) if self.flies else self.crawling(dt, act) if self.crawls else \
             self.running(dt, room, resting, act)
         return pose
 
@@ -297,8 +308,6 @@ class Motion:
         if self.off_up > 0 and not self.flies:
             self.fall += 1500 * dt
             self.off_up = max(0.0, self.off_up - self.fall * dt)
-            if self.hops and not self.off_up:
-                self.phase = 0.75        # it lands like at the end of a hop: flat
         elif self.off_up:
             self.off_up = 0.0 if abs(self.off_up) < 1 else towards(self.off_up, 0, max(50, abs(self.off_up) * 2.5) * dt)
 
@@ -339,21 +348,20 @@ class Motion:
         fast = min(1.0, pace / FAST)
         return self.pose(0.35 * room * step * fast, 3 * math.sin(4 * math.pi * self.phase) * fast, act.high, act)
 
-    def hopping(self, dt: float, room: float, act: Act) -> Pose:
-        """It squats, is in the air for the middle half of the hop, and lands flat. On the ground it stays where it is, so
-        it is behind or ahead of the even way of `x`. A hop that has begun is always finished."""
+    def crawling(self, dt: float, act: Act) -> Pose:
+        """It never leaves the ground: it reaches forward and pulls the rest of itself along, so it hardly moves while it is
+        gathered and glides while it is long. A reach that has begun is finished."""
         pace = abs(self.v)
-        if self.off_up or pace <= 4 and not self.phase:
+        if self.off_up or pace <= 2 and not self.phase:
             self.phase = 0.0
-            return self.pose(2 * act.up * room, 0, self.breath() * act.high, act, "stand")
-        rate = max(LEAPS, pace / LEAP)
+            return self.pose(0, 0, self.breath() * act.high, act, "stand")
+        rate = max(0.6, pace / REACH)
         self.phase += rate * dt
         if self.phase >= 1:
-            self.phase = self.phase % 1 if pace > 4 else 0.0
-        air = min(1.0, max(0.0, 2 * self.phase - 0.5))
-        up = (0.45 + 0.55 * min(1.0, pace / FAST)) * arch(air) * (pace > 4 or self.phase > 0.5)
-        pose = self.pose(min(2.0, 1.3 * up + 2 * act.up) * room, 0, act.high, act)
-        return replace(pose, x=pose.x + self.v / rate * (air - self.phase))
+            self.phase = self.phase % 1 if pace > 2 else 0.0
+        pose = self.pose(0, 0, act.high, act)
+        glide = 0.0 if self.stay else -0.8 * self.v / rate * math.sin(2 * math.pi * self.phase) / (2 * math.pi)
+        return replace(pose, x=pose.x + glide)
 
     def breath(self) -> float:
         return 1 if self.asleep else 1 + 0.02 * math.sin(self.clock * 2)
@@ -367,5 +375,5 @@ class Motion:
             return Pose(self.x + self.off_x, up + self.off_up, 1 if self.look > 0 else -1, 0, 1, self.trick_u, f"show{self.show}")
         spin = -act.spin
         lean = step_of(spin, SPIN_STEP) if abs(spin) > 25 else step_of(lean + spin)
-        return Pose(self.x + self.off_x, up + act.rise + self.off_up + HOP * self.room * round_ ** 2, self.face * act.turn, lean, high, self.phase,
+        return Pose(self.x + self.off_x, up + act.rise + self.off_up + (0 if self.crawls else HOP) * self.room * round_ ** 2, self.face * act.turn, lean, high, self.phase,
                     "trick" if act.posed else "held" if self.off_up > 12 and not self.flies else look)

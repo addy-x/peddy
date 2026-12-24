@@ -95,6 +95,16 @@ def test_the_picked_colour_is_kept_and_an_unknown_one_ignored(make):
     assert make({"colour": "무지개"}).hue() is None
 
 
+def test_its_place_is_kept_and_forgotten(make):
+    a = make({"pet": "Manto"})
+    assert a.stays_at() is None
+    a.pet = SimpleNamespace(pet=a.pets["Manto"], motion=SimpleNamespace(x=812.4), close=lambda: None)
+    a.set_staying(True)
+    assert a.stays_at() == json.loads(store.SETTINGS.read_text("utf-8"))["stay"] == 812
+    a.set_staying(False)
+    assert a.stays_at() is None and make({"stay": True}).stays_at() is None
+
+
 def test_a_coat_is_offered_and_kept_for_its_pet_only(make):
     a = make({"pet": "Inky", "colour": "치즈"})
     assert a.colour() == "치즈" and a.hue() is None and a.colours()[:3] == ("원래 색", "치즈", "고등어")

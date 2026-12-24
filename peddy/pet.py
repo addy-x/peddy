@@ -61,9 +61,12 @@ class PetWindow:
             self.track = Track(self.find_strips())
             left, _, right, bottom = monitors()[0]
             main = self.track.nearest((left + right) / 2, bottom)   # starts on the main monitor
-            self.motion = Motion(pet.flies, main / app.s + random.uniform(-300, 300), TRICKS.get(pet.name, JUMP)
+            place = app.stays_at()
+            if place is None:
+                place = main / app.s + random.uniform(-300, 300)
+            self.motion = Motion(pet.flies, place, TRICKS.get(pet.name, JUMP)
                                  if pet.path.parent == art.BUILT_IN else JUMP, self.figure.beat,
-                                 hops=pet.hops, shows=len(self.figure.shows))
+                                 crawls=pet.crawls, shows=len(self.figure.shows))
             self.look()
         except Exception:
             top.destroy()
@@ -142,7 +145,7 @@ class PetWindow:
         s, half = self.app.s, self.figure.width / 2
         pose = self.motion.step(dt, speed(lowest(self.app.items)) * self.app.pace("pet_pace"), half / s, (self.track.length - half) / s,
                                 ROOM, still=self.bubble is not None or self.held is not None,
-                                sleep=self.sleepy or self.app.sleeping)
+                                sleep=self.sleepy or self.app.sleeping, stay=self.app.stays_at() is not None)
         x, ground, strip = self.track.at(self.motion.x * s)
         self.area, self.roof = strip.area, round(ground - self.figure.height - (ROOM + 5) * s)
         return x + (pose.x - self.motion.x) * s, ground + (1 - pose.up) * s - self.figure.height / 2, pose
@@ -213,6 +216,8 @@ class PetWindow:
         self.motion.drop(t / s, (x - place) / s, 0)
         usual = self.live(0)[2].up          # where it would be there: the rest is the way down
         self.motion.off_up = (ground - feet) / s + 1 - usual
+        if self.app.stays_at() is not None:
+            self.app.set_staying(True)      # here from now on
 
     def click(self, full: bool = False) -> None:
         """Open the bubble, or close it; the other button changes to the other bubble, if Claude has said something."""

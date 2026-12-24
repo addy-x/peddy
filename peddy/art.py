@@ -1,7 +1,7 @@
 """The pet pictures: which ones there are, and getting them ready to draw.
 
-A pet is one picture, and its file name says the rest: "run-말.png" runs on the taskbar, "hop-젤리.png" gets about in
-hops, "fly-드래곤.png" flies over it; without any of these it runs. The character looks to the right. A picture with a see-through
+A pet is one picture, and its file name says the rest: "run-말.png" runs on the taskbar, "crawl-젤리.png" crawls
+along it, "fly-드래곤.png" flies over it; without any of these it runs. The character looks to the right. A picture with a see-through
 background is used as it is; from any other one the plain background is removed.
 
 peddy/pets/     the pets that come with the app, made by packaging/make_pets.py
@@ -32,7 +32,7 @@ class Pet:
     name: str
     flies: bool
     path: Path
-    hops: bool = False
+    crawls: bool = False
     changed: int = 0    # so that a picture replaced under the same name is read again
 
 
@@ -54,7 +54,7 @@ def coated(pet: Pet, colour: str) -> Pet:
 def read_name(stem: str) -> tuple[str, str]:
     """'fly-드래곤' -> ('드래곤', 'fly')."""
     kind, dash, name = stem.partition("-")
-    if dash and name.strip() and kind.strip().lower() in ("run", "hop", "fly"):
+    if dash and name.strip() and kind.strip().lower() in ("run", "crawl", "fly"):
         return name.strip(), kind.strip().lower()
     return stem.strip(), "run"
 
@@ -68,7 +68,7 @@ def catalog(folders: tuple[Path, ...] | None = None) -> dict[str, Pet]:
             for f in folder.iterdir():
                 if f.suffix.lower() in TYPES and f.is_file():
                     name, kind = read_name(f.stem)
-                    pets.append(Pet(name, kind == "fly", f, kind == "hop", f.stat().st_mtime_ns))
+                    pets.append(Pet(name, kind == "fly", f, kind == "crawl", f.stat().st_mtime_ns))
         except OSError:
             pass  # no such folder, or a file that went away meanwhile
         for pet in sorted(pets, key=lambda p: (p.name != DEFAULT, p.flies, p.name)):

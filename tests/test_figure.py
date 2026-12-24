@@ -93,8 +93,8 @@ def own_sheet(folder, columns, rows):
     for n in range(columns * rows):
         x, y = n % columns * 340, n // columns * 340
         sheet.paste((200, 40, 40, 255), (x + 100, y + 200 - 2 * n, x + 240, y + 300))
-    sheet.save(folder / "frames" / "hop-젤리.png")
-    sheet.crop((100, 200, 240, 300)).save(folder / "hop-젤리.png")
+    sheet.save(folder / "frames" / "crawl-젤리.png")
+    sheet.crop((100, 200, 240, 300)).save(folder / "crawl-젤리.png")
     return art.catalog((folder,))["젤리"]
 
 
