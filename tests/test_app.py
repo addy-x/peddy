@@ -95,7 +95,40 @@ def test_the_picked_colour_is_kept_and_an_unknown_one_ignored(make):
     assert make({"colour": "무지개"}).hue() is None
 
 
-def test_the_last_answer_stays_in_the_bubble_until_it_is_switched_off(monkeypatch):
+WINDOW = pet.PetWindow   # `make` puts another in its place
+CLOCK = sources.Item("지금", ("12월 24일 목요일 오전 10:00",))
+LEFT = sources.Item("Gemini", ("5시간 80% 남음",), 0.8, gauge=(0.8, 0.9))
+SIGN_IN = sources.Item("Claude (구독)", ("다시 로그인이 필요해요",), gauge=(None, None), mark="!")
+ANSWER = sources.Item("Claude", ("new",))
+
+
+@pytest.mark.parametrize("items, shown", [
+    ([CLOCK, LEFT, SIGN_IN], [LEFT, SIGN_IN]),
+    ([CLOCK, SIGN_IN], [SIGN_IN]),           # a login that ran out is a quota too
+    ([CLOCK], [CLOCK])])
+def test_a_click_shows_the_quotas_or_else_the_time(make, monkeypatch, items, shown):
+    a, opened = make(), []
+    monkeypatch.setattr(pet, "Bubble", lambda owner, full: opened.append(full) or SimpleNamespace(
+        full=full, close=lambda: setattr(owner, "bubble", None)))
+    window = WINDOW.__new__(WINDOW)
+    window.app, window.bubble, window.card, window.motion = a, None, None, SimpleNamespace(wake=lambda: None)
+    a.items, a.answer = items, None
+    assert a.told() == shown
+    window.click(full=True)                  # nothing said yet: the same bubble as after a left click
+    assert opened == [False]
+    window.click()
+    assert window.bubble is None
+    a.answer = ANSWER
+    assert a.told() == shown                 # the answer is only for the right button
+    window.click()
+    window.click(full=True)
+    assert opened == [False, False, True] and window.bubble.full
+    a.settings["answers"] = False
+    window.click(full=True)
+    assert opened[-1] is False
+
+
+def test_the_last_answer_is_kept_until_it_is_switched_off(monkeypatch):
     a = app.App.__new__(app.App)
     a.items, a.answer, a.settings = [sources.Item("x", ("1",))], None, {}
     said = []
@@ -104,9 +137,9 @@ def test_the_last_answer_stays_in_the_bubble_until_it_is_switched_off(monkeypatc
     monkeypatch.setattr(sources, "read_news", lambda: got.pop(0))
     a.tell()
     a.tell()
-    assert said == ["50%\n60%", "new"] and [i.lines[0] for i in a.told()] == ["1", "new"]
+    assert said == ["50%\n60%", "new"] and a.last_answer().lines == ("new",)
     a.settings["answers"] = False
-    assert [i.lines[0] for i in a.told()] == ["1"]
+    assert a.last_answer() is None
 
 
 def test_the_paces_are_kept_and_an_unknown_one_is_the_usual(monkeypatch):

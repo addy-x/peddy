@@ -1,4 +1,4 @@
-"""The speech bubbles: Bubble with everything, after a click, and Card with one line, which the pet carries along."""
+"""The speech bubbles: Bubble, after a click, and Card with one line, which the pet carries along."""
 from __future__ import annotations
 
 import logging
@@ -18,7 +18,7 @@ from .win import clamp, only_show
 log = logging.getLogger("peddy")
 
 KEY = "#010203"          # see-through colour: the corners outside the bubble
-BUBBLE_MS, READ_MS = 8000, 15000   # how long it stays; the second one with an answer to read in it
+BUBBLE_MS = 8000         # how long it stays
 WIDE, CARD_WIDE = 270, 190   # a longer line is broken in the bubble, and runs through a card like on a news ticker
 FULL_WIDE, FULL_MS = 420, 90000   # the bubble with a whole answer
 RING = 32                # across, as in AI Battery
@@ -95,7 +95,7 @@ def balloon(cv: tk.Canvas, app, width: int, height: int, tip: int) -> None:
 
 
 class Bubble:
-    """What all sources say, or with `full` the whole of Claude's last answer. Goes away by itself, or with a click on
+    """The quotas or the time, or with `full` the whole of Claude's last answer. Goes away by itself, or with a click on
     it or on the pet."""
 
     def __init__(self, owner, full: bool = False) -> None:
@@ -104,8 +104,7 @@ class Bubble:
         self.cv.bind("<ButtonPress-1>", lambda e: self.close())
         self.paint()
         self.top.deiconify()
-        answered = len(owner.app.told()) > len(owner.app.items)
-        self.job = self.top.after(FULL_MS if full else READ_MS if answered else BUBBLE_MS, self.close)
+        self.job = self.top.after(FULL_MS if full else BUBBLE_MS, self.close)
 
     def paint(self) -> None:
         """Also after every reading, so an open bubble keeps its numbers and theme up to date."""
@@ -115,18 +114,18 @@ class Bubble:
         self.images = []    # Tk does not keep pictures by itself
         y, pad = p(10), p(12)
         items, wide = app.told() or [Item("Peddy", ("아직 들은 소식이 없어요",))], p(WIDE)
-        if self.full:
-            last, wide = items[-1], p(FULL_WIDE)
-            items = [replace(last, lines=(last.full or "\n".join(last.lines),))]
+        last = app.last_answer() if self.full else None   # None: switched off while the bubble is open
+        if last:
+            items, wide = [replace(last, lines=(last.full or "\n".join(last.lines),))], p(FULL_WIDE)
         for n, item in enumerate(items):
             y += p(4) if y > p(10) else 0
             x, end = pad, 0
-            if item.gauge and not self.full:
+            if item.gauge and not last:
                 x, end = pad + self.gauge(pad, y + p(2), item) + p(10), y + p(RING + 4)
             cv.create_text(x, y, text=item.title, anchor="nw", font=app.font_b, fill=item.colour[t.dark], tags=f"item{n}")
             y += p(18)
             for line in item.lines:
-                if self.full:
+                if last:
                     y = self.whole(line, pad, y, wide, y + o.area[3] - o.area[1] - p(150), f"item{n}")
                     continue
                 text = cv.create_text(x, y, text=line, anchor="nw", font=app.font_s, fill=t.text, width=wide + pad - x, tags=f"item{n}")
@@ -136,7 +135,7 @@ class Bubble:
                 cv.tag_bind(f"item{n}", "<ButtonPress-1>", lambda e, what=item.opens: start(what))
                 cv.tag_bind(f"item{n}", "<Enter>", lambda e: cv.config(cursor="hand2"))
                 cv.tag_bind(f"item{n}", "<Leave>", lambda e: cv.config(cursor=""))
-        if speed(lowest(app.items)) == 0 and not self.full:
+        if speed(lowest(app.items)) == 0 and not last:
             cv.create_text(pad, y + p(4), text="다 써서 쉬고 있어요", anchor="nw", font=app.font_s, fill=t.low)
             y += p(20)
         width, height, tail = cv.bbox("all")[2] + pad, y + p(8), p(8)

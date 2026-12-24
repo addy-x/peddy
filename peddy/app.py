@@ -124,8 +124,13 @@ class App:
                 self.pet.announce(Line(item.title, "\n".join(item.lines), item.colour, item.opens), keep=600)
 
     def told(self) -> list[sources.Item]:
-        """What the bubble shows after a click."""
-        return self.items + ([self.answer] if self.answer and self.on("answers") else [])
+        """What the bubble shows after a click: the quotas (a gauge marks them, also one that needs a new sign-in), or
+        without any the rest, which is the time."""
+        return [i for i in self.items if i.gauge] or self.items
+
+    def last_answer(self) -> sources.Item | None:
+        """What the bubble shows after a right click, if Claude has said something and it may be shown."""
+        return self.answer if self.on("answers") else None
 
     def poll(self) -> None:
         try:

@@ -1,4 +1,4 @@
-"""The pet's window: it walks on the top edge of the taskbars or flies over it. Click it for all it knows; drag it to put it elsewhere.
+"""The pet's window: it walks on the top edge of the taskbars or flies over it. Click it for the quotas or the time; drag it to put it elsewhere.
 
 How it moves is in motion.py, how it looks in figure.py, where it can be in ground.py. What it says is App.items, and
 the item with the least energy sets its pace.
@@ -213,9 +213,9 @@ class PetWindow:
         self.motion.off_up = (ground - feet) / s + 1 - usual
 
     def click(self, full: bool = False) -> None:
-        """Open the bubble, or close it; the other button changes to the other bubble."""
+        """Open the bubble, or close it; the other button changes to the other bubble, if Claude has said something."""
         self.motion.wake()
-        full = full and len(self.app.told()) > len(self.app.items)   # Claude has said something
+        full = full and self.app.last_answer() is not None
         before = self.bubble.full if self.bubble else None
         if self.bubble:
             self.bubble.close()
