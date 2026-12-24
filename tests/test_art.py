@@ -10,7 +10,8 @@ def test_the_built_in_pets():
     assert {n: p.flies for n, p in pets.items()} == {
         "Bonk": False, "Donut": False, "Tank": False, "Twirl": True, "Manto": True, "Mochi": True,
         "Lotl": False, "Maple": False, "Nimbus": False, "Pip": False, "Echo": True,
-        "Yuzu": False, "Inky": False, "Coco": False, "Hugo": False, "Bloop": True, "Zip": True}
+        "Yuzu": False, "Inky": False, "Coco": False, "Hugo": False, "Lime": False, "Bloop": True, "Zip": True}
+    assert [n for n, p in pets.items() if p.crawls] == ["Lime"]
     assert next(iter(pets)) == art.DEFAULT == "Manto"     # the menu shows them in this order
     assert [n for n in pets][1:3] == ["Bonk", "Coco"]
     for p in pets.values():

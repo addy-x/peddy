@@ -58,7 +58,7 @@ def test_a_trick_ends_as_it_began_and_stays_on_the_taskbar(name):
     poses = run(m, trick.seconds - 2 * DT)
     assert m.trick_u is not None and all(0 <= p.up <= (2 * ROOM if name != "Manto" else 2 * LOOP + ROOM) for p in poses)
     assert len({(p.lean, p.high, round(p.face, 1), round(p.up)) for p in poses}) > 8
-    assert name in (None, "Manto", "Hugo") or any(p.look == "trick" for p in poses)     # Hugo has rows of drawings
+    assert name in (None, "Manto", "Hugo", "Lime") or any(p.look == "trick" for p in poses)     # the last two have rows of drawings
     last = trick.at(0.999)
     assert last.spin % 360 < 2 or last.spin % 360 > 358
     assert abs(last.high - 1) < 0.02 and last.turn > 0.98 and last.up < 0.02

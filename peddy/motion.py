@@ -159,7 +159,7 @@ TRICKS = {"Bonk": Trick(1.3, _somersault), "Donut": Trick(2.0, _wheel), "Tank": 
           "Bloop": Trick(2.8, _puff), "Echo": Trick(1.8, _breach), "Zip": Trick(1.4, _somersault), "Lotl": Trick(1.8, _cheer),
           "Maple": Trick(1.9, _pounce), "Nimbus": Trick(2.2, _wheel), "Pip": Trick(1.9, _slide),
           "Yuzu": Trick(3.0, _bask), "Inky": Trick(2.4, _stretch), "Coco": Trick(2.2, _prance),
-          "Hugo": Trick(4.0, _jump)}   # Hugo has four rows of drawings instead; this is how long each takes
+          "Hugo": Trick(4.0, _jump), "Lime": Trick(2.4, _jump)}   # these two have four rows of drawings instead; this is how long each takes
 JUMP = Trick(1.0, _jump)
 SHOW = 2.4                # seconds a row of drawings for a trick takes in a pet of your own
 

@@ -6,7 +6,7 @@ A sheet has 4 x 3 drawings on plain magenta or green: 8 of one round of running 
 by the mouse, one for the trick. A 4 x 4 one also has 4 that turn from the side to the front. They become one row in peddy/frames, all at the same place, and the first one is
 the pet's picture in peddy/pets.
 
-Hugo is not made here: its two pictures came finished, with four rows of tricks. This leaves everything alone that is not in PETS.
+Hugo and Lime are not made here: their pictures came finished, with four rows of tricks. This leaves everything alone that is not in PETS.
 """
 import sys
 from pathlib import Path
