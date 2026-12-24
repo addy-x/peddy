@@ -360,7 +360,7 @@ class Motion:
         if self.phase >= 1:
             self.phase = self.phase % 1 if pace > 2 else 0.0
         pose = self.pose(0, 0, act.high, act)
-        glide = 0.0 if self.stay else -0.8 * self.v / rate * math.sin(2 * math.pi * self.phase) / (2 * math.pi)
+        glide = 0.0 if self.stay else -0.5 * self.v / rate * math.sin(2 * math.pi * self.phase) / (2 * math.pi)
         return replace(pose, x=pose.x + glide)
 
     def breath(self) -> float:

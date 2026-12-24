@@ -178,3 +178,20 @@ def test_a_line_of_the_character_menu():
     left = (0, 0, 14, a.height)
     assert not a.crop(left).getbbox() and b.crop(left).getbbox()   # the dot of the picked one
     assert app.menu_line("A longer line", ["Bo"], None, False, font, (0, 0, 0), 18).width > 60
+
+
+def test_a_coat_of_another_size_gets_a_window_of_that_size(make, monkeypatch):
+    closed = []
+    monkeypatch.setattr(pet, "Sprite", lambda top, w, h: SimpleNamespace(w=w, h=h, close=lambda: closed.append(w)))
+    a = make({"pet": "Inky"})
+    a.px = round
+    window = WINDOW.__new__(WINDOW)
+    window.app, window.pet, window.sprite, window.top = a, a.pets["Inky"], None, SimpleNamespace(geometry=lambda size: None)
+    window.dress(window.figure_in(None))
+    window.sprite = pet.Sprite(None, window.side, window.side)
+    for colour in ("치즈", "고등어", "원래 색", "치즈", "분홍"):
+        a.settings["colour"] = colour
+        window.dress(window.figure_in(a.hue()))
+        img = window.figure.picture()
+        assert (window.sprite.w, window.sprite.h) == img.size == (window.side, window.side), colour
+    assert closed      # the old ones are given back

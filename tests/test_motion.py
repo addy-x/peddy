@@ -128,7 +128,7 @@ def test_a_crawler_stays_on_the_ground_and_glides_in_pulls():
     assert all(p.lean == 0 for p in poses) and all(a.up == 0 for a, _ in going) and len(going) > 1000
     fast = [abs(b.x - a.x) for a, b in going if 0.4 < a.phase < 0.6]
     slow = [abs(b.x - a.x) for a, b in going if a.phase < 0.08 or a.phase > 0.92]
-    assert sum(fast) / len(fast) > 3 * sum(slow) / len(slow)
+    assert sum(fast) / len(fast) > 2 * sum(slow) / len(slow)
     assert max(abs(b.x - a.x) for a, b in zip(poses, poses[1:])) < FAST * DT      # never a jump
 
 

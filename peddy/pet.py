@@ -37,7 +37,7 @@ class PetWindow:
     """`app` is the App: it gives the items, scale, fonts, theme and settings."""
 
     def __init__(self, app, pet: art.Pet, hue: float | None = None) -> None:
-        self.app, self.pet = app, pet
+        self.app, self.pet, self.sprite = app, pet, None
         self.dress(self.figure_in(hue))
         self.bubble: Bubble | None = None
         self.card: Card | None = None
@@ -78,6 +78,11 @@ class PetWindow:
         return Figure(art.coated(self.pet, self.app.colour()), p(SIZE[0]), p(SIZE[1]), hue, p(DOT) if self.app.dots() else 0)
 
     def dress(self, figure: Figure) -> None:
+        """Another colour or coat. A coat is another drawing, so it may need a window of another size."""
+        if self.sprite and figure.side != self.side:
+            old, self.sprite = self.sprite, Sprite(self.top, figure.side, figure.side)
+            old.close()
+            self.top.geometry(f"{figure.side}x{figure.side}")
         self.figure, self.side = figure, figure.side
         self.frames: dict[tuple, bytes] = {}
 
