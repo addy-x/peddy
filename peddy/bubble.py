@@ -17,6 +17,7 @@ from .win import clamp, only_show
 
 log = logging.getLogger("peddy")
 
+CLEAR = 0.88             # how solid a bubble is: what is behind shows a little, and the text can still be read
 KEY = "#010203"          # see-through colour: the corners outside the bubble
 BUBBLE_MS = 8000         # how long it stays
 WIDE, CARD_WIDE = 270, 190   # a longer line is broken in the bubble, and runs through a card like on a news ticker
@@ -63,7 +64,7 @@ def window(app) -> tuple[tk.Toplevel, tk.Canvas]:
     top.withdraw()
     top.overrideredirect(True)
     top.attributes("-topmost", True)
-    top.attributes("-transparentcolor", KEY)
+    top.attributes("-transparentcolor", KEY, "-alpha", CLEAR)
     cv = tk.Canvas(top, bg=KEY, highlightthickness=0, bd=0)
     cv.pack()
     return top, cv

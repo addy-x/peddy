@@ -25,6 +25,7 @@ FRAME_MS = 22
 REST_FRAME_MS = 100      # asleep or not seen
 SIZE = (60, 42)          # the character fits in this
 ROOM = 11                # how high it hops or flies over the taskbar
+SINK = 5                 # how far one that walks stands into the taskbar, so that it does not seem to float
 DRAG_PX = 5              # mouse movement that turns a click into a drag
 CARD_LEAST_S = 5         # news stays this long before the next one may take its place
 AWAY_S = 180             # it sleeps while nobody has used the computer for this long
@@ -38,6 +39,7 @@ class PetWindow:
 
     def __init__(self, app, pet: art.Pet, hue: float | None = None) -> None:
         self.app, self.pet, self.sprite = app, pet, None
+        self.sink = 1 if pet.flies else SINK
         self.dress(self.figure_in(hue))
         self.bubble: Bubble | None = None
         self.card: Card | None = None
@@ -153,7 +155,7 @@ class PetWindow:
                                 sleep=self.sleepy or self.app.sleeping, stay=self.app.stays_at() is not None)
         x, ground, strip = self.track.at(self.motion.x * s)
         self.area, self.roof = strip.area, round(ground - self.figure.height - (ROOM + 5) * s)
-        return x + (pose.x - self.motion.x) * s, ground + (1 - pose.up) * s - self.figure.height / 2, pose
+        return x + (pose.x - self.motion.x) * s, ground + (self.sink - pose.up) * s - self.figure.height / 2, pose
 
     def picture(self, pose: Pose) -> bytes:
         n = lambda v, steps: round(v * steps) % steps / steps
@@ -220,7 +222,7 @@ class PetWindow:
         place, ground, *_ = self.track.at(t)
         self.motion.drop(t / s, (x - place) / s, 0)
         usual = self.live(0)[2].up          # where it would be there: the rest is the way down
-        self.motion.off_up = (ground - feet) / s + 1 - usual
+        self.motion.off_up = (ground - feet) / s + self.sink - usual
         if self.app.stays_at() is not None:
             self.app.set_staying(True)      # here from now on
 

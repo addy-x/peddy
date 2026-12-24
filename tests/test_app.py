@@ -195,3 +195,18 @@ def test_a_coat_of_another_size_gets_a_window_of_that_size(make, monkeypatch):
         img = window.figure.picture()
         assert (window.sprite.w, window.sprite.h) == img.size == (window.side, window.side), colour
     assert closed      # the old ones are given back
+
+
+@pytest.mark.parametrize("name, flies, crawls, sink", [("Inky", False, False, 5), ("Manto", True, False, 1), ("Lime", False, True, 5)])
+def test_what_walks_stands_a_little_into_the_taskbar(make, name, flies, crawls, sink):
+    a = make()
+    a.s, a.items = 1.0, []
+    a.px = round
+    window = WINDOW.__new__(WINDOW)
+    window.app, window.bubble, window.held, window.sleepy, window.sprite = a, None, None, False, None
+    window.pet = art.Pet(name, flies, a.pets["Inky"].path, crawls)
+    window.sink = 1 if flies else pet.SINK
+    window.figure = SimpleNamespace(width=60, height=40)
+    window.track = SimpleNamespace(length=1000, at=lambda t: (t, 700, SimpleNamespace(area=(0, 0, 1000, 700))))
+    window.motion = SimpleNamespace(x=300, step=lambda *args, **more: pet.Pose(300, 0, 1, 0, 1, 0))
+    assert window.live(0.02)[1] + 40 / 2 == 700 + sink      # its feet
