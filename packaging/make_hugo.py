@@ -1,169 +1,189 @@
-"""Hugo's in-between drawings, from its finished sheet peddy/frames/run-Hugo.png, which stays as it is.
+"""Hugo as a jointed paper doll: cut from one clean drawing (design/pet-motion/hugo.png), moved round its joints.
 
-  python packaging/make_hugo.py        (needs numpy, which the app itself does not)
+  python packaging/make_hugo.py
 
-run-Hugo-moves.png   one round of walking, made from the standing drawing: the legs swing, the arms and the body sway
-run-Hugo-shows.png   the tricks, each from standing through its 16 drawings back to standing, with drawings between them
+pets/run-Hugo.png          how it stands
+frames/run-Hugo.png        the row of 16 drawings every pet has, and four rows of 16 for its tricks
+frames/run-Hugo-moves.png  one round of walking in 24 drawings
+frames/run-Hugo-shows.png  the tricks in more drawings: showing its muscles, dumbbells, a nap, sunglasses
+In design/pet-motion/hugo.png its front stands beside it, seen for a moment while it turns round.
 """
+import math
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-import numpy as np
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
-FRAMES = Path(__file__).resolve().parent.parent / "peddy" / "frames"
-CELL, GROUND = 340, 300
-STEPS = 24           # drawings in one round of walking
-WAY = (0, 0.18, 0.36, 0.8)   # how far each drawing is on its way from one of a trick to the next
-BETWEEN = len(WAY)
-SMALL = 170          # size of a drawing in the sheet of the tricks: enough for a taskbar at 200 %
-SPLIT = 168          # between the legs
-HIP = 252
+from make_pets import cutout
 
-
-def read(img: Image.Image) -> np.ndarray:
-    """Colours times alpha, 0 to 1."""
-    return np.asarray(img.convert("RGBA").convert("RGBa"), dtype=np.float32) / 255
-
-
-def image(a: np.ndarray) -> Image.Image:
-    return Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBa").convert("RGBA")
-
-
-def sample(a: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """The picture at these places, between its pixels."""
-    h, w = a.shape[:2]
-    x, y = np.clip(x, 0, w - 1.001), np.clip(y, 0, h - 1.001)
-    i, j = x.astype(int), y.astype(int)
-    u, v = (x - i), (y - j)
-    if a.ndim == 3:
-        u, v = u[..., None], v[..., None]
-    return (a[j, i] * (1 - u) + a[j, i + 1] * u) * (1 - v) + (a[j + 1, i] * (1 - u) + a[j + 1, i + 1] * u) * v
-
-
-def over(top: np.ndarray, below: np.ndarray) -> np.ndarray:
-    return top + below * (1 - top[..., 3:])
-
-
-def rise(v, a, b):
-    t = np.clip((v - a) / (b - a), 0, 1)
-    return t * t * (3 - 2 * t)
-
-
-# ---- walking
-
-def walk(stand: np.ndarray, phase: float) -> np.ndarray:
-    """At 0 and a half one foot passes the other, as when it stands."""
-    turn = 2 * np.pi * phase
-    y, x = np.mgrid[0:CELL, 0:CELL].astype(np.float32)
-
-    def leg(near: bool) -> np.ndarray:
-        swing = np.sin(turn) * (1 if near else -1)                 # forward is to the right
-        up = max(0.0, np.cos(turn) * (1 if near else -1))          # lifted while it swings forward
-        part = stand * ((x < SPLIT if near else x >= SPLIT) & (y > HIP - 6))[..., None]
-        down = np.clip((y - HIP) / (GROUND - HIP), 0, 1.1)
-        return sample(part, x - 23 * swing * down, y + 10 * up * down)
-
-    belly = HIP + 20 * np.sqrt(np.clip(1 - ((x - SPLIT) / 47) ** 2, 0, 1))      # round at the bottom, so the legs come out of it
-    body = stand * (1 - rise(y, belly - 3, belly + 1))[..., None]
-    between = np.repeat(stand[:, SPLIT:SPLIT + 1], CELL, axis=1) * ((y > HIP) & (y <= 279) & (np.abs(x - SPLIT) < 20))[..., None]
-    out = over(leg(True), over(body, over(leg(False), between)))
-    # the whole body above the feet: a waddle from side to side, a nod, and the arms against the legs
-    free = 1 - rise(y, 235, 285)
-    roll = np.radians(2.6) * np.sin(turn)
-    bob = 3.0 * np.abs(np.cos(turn)) ** 1.5 - 1.0
-    head = 1 - rise(y, 165, 200)
-    left = rise(-x, -132, -116) * rise(y, 185, 215) * (1 - rise(y, 256, 263))
-    right = rise(x, 211, 221) * rise(y, 190, 215) * (1 - rise(y, 249, 256))
-    reach = np.clip((y - 180) / 75, 0, 1)
-    dx = roll * (GROUND - 40 - y) * free + head * 1.6 * np.sin(turn - 0.7) - 7 * np.sin(turn) * reach * left + 6 * np.sin(turn) * reach * right
-    dy = -bob * free + head * 1.2 * np.cos(2 * turn - 0.8) - 3 * np.abs(np.sin(turn)) * reach * (left + right)
-    return sample(out, x - dx, y - dy)
-
-
-# ---- from one drawing of a trick to the next
-
-def blurred(a: np.ndarray, times: int = 1) -> np.ndarray:
-    for _ in range(times):
-        for axis in (0, 1):
-            p = np.pad(a, [(2, 2) if k == axis else (0, 0) for k in range(a.ndim)], mode="edge")
-            n = a.shape[axis]
-            a = sum(c * np.take(p, range(k, k + n), axis) for k, c in enumerate((1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16)))
-    return a
-
-
-def resized(a: np.ndarray, side: int) -> np.ndarray:
-    y, x = (np.mgrid[0:side, 0:side].astype(np.float32) + 0.5) * a.shape[0] / side - 0.5
-    return sample(a, x, y)
-
-
-def flow(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """How far each place of `a` moves to look like `b`, found from coarse to fine."""
-    layers = [(a, b)]
-    while layers[-1][0].shape[0] > 14:
-        layers.append(tuple(resized(blurred(p), p.shape[0] // 2) for p in layers[-1]))
-    f = np.zeros((*layers[-1][0].shape[:2], 2), np.float32)
-    for p, q in reversed(layers):
-        n = p.shape[0]
-        if f.shape[0] != n:
-            f = resized(f, n) * (n / f.shape[0])
-        y, x = np.mgrid[0:n, 0:n].astype(np.float32)
-        for _ in range(4):
-            moved = sample(q, x + f[..., 0], y + f[..., 1])
-            gy, gx = np.gradient((moved + p) / 2, axis=(0, 1))
-            diff = moved - p
-            xx, yy, xy = (gx * gx).sum(-1), (gy * gy).sum(-1), (gx * gy).sum(-1)
-            xt, yt = (gx * diff).sum(-1), (gy * diff).sum(-1)
-            stiff, base, g = 0.02, f, f
-            for _ in range(25):
-                mean = blurred(g)
-                rx, ry = xt + xx * (mean[..., 0] - base[..., 0]) + xy * (mean[..., 1] - base[..., 1]), \
-                    yt + xy * (mean[..., 0] - base[..., 0]) + yy * (mean[..., 1] - base[..., 1])
-                det = (xx + stiff) * (yy + stiff) - xy * xy
-                g = mean - np.stack([((yy + stiff) * rx - xy * ry) / det, ((xx + stiff) * ry - xy * rx) / det], -1)
-            f = base + np.clip(g - base, -2, 2)
-    return f
-
-
-def between(pair: tuple[np.ndarray, np.ndarray]) -> list[np.ndarray]:
-    """`a` and the drawings after it, up to but without `b`."""
-    a, b = pair
-    if np.abs(a - b).mean() < 0.004:
-        return [a] * BETWEEN
-    there, back = flow(a, b), flow(b, a)
-    y, x = np.mgrid[0:SMALL, 0:SMALL].astype(np.float32)
-    out = [a]
-    for t in WAY[1:]:       # either the one bent or the other: both at once would be seen double
-        out.append(sample(a, x - t * there[..., 0], y - t * there[..., 1]) if t < 0.5 else
-                   sample(b, x - (1 - t) * back[..., 0], y - (1 - t) * back[..., 1]))
+HERE = Path(__file__).resolve().parent.parent
+PEDDY, W, H, K = HERE / "peddy", 336, 378, 2          # size of the source, and how much larger it is worked on
+STEPS, SHOW, SMALL = 24, 96, 240                      # drawings of a round of walking and of a trick; size of the latter
+strip = Image.open(HERE / "design" / "pet-motion" / "hugo.png")
+src = cutout(strip.crop((0, 0, W, H))).resize((W * K, H * K), Image.LANCZOS)
+INK=(27,30,43)
+def curve(pts,n=14,closed=True):
+    out=[];m=len(pts)
+    for i in range(m if closed else m-1):
+        a,b,c,d=(pts[(i+j)%m] if closed else pts[min(m-1,max(0,i+j))] for j in (-1,0,1,2))
+        for k in range(n):
+            t=k/n; out.append(tuple(.5*((2*b[q])+(-a[q]+c[q])*t+(2*a[q]-5*b[q]+4*c[q]-d[q])*t*t+(-a[q]+3*b[q]-3*c[q]+d[q])*t**3)*K for q in (0,1)))
     return out
-
-
-def main() -> None:
-    sheet = Image.open(FRAMES / "run-Hugo.png").convert("RGBA")
-    cell = lambda n, row: sheet.crop((n * CELL, row * CELL, (n + 1) * CELL, (row + 1) * CELL))
-    stand = cell(12, 0)
-    moves = Image.new("RGBA", (STEPS * CELL, CELL))
-    for n in range(STEPS):
-        moves.paste(image(walk(read(stand), n / STEPS)), (n * CELL, 0))
-    save(moves, "moves")
-    small = lambda c: read(c.resize((SMALL, SMALL), Image.LANCZOS))
-    rows = [[small(c) for c in (stand, *(cell(n, r) for n in range(16)), stand)] for r in range(1, sheet.height // CELL)]
-    pairs = [p for row in rows for p in zip(row, row[1:])]
-    with ProcessPoolExecutor(4) as pool:
-        done = list(pool.map(between, pairs))
-    wide = len(rows[0]) - 1
-    shows = Image.new("RGBA", (wide * BETWEEN * SMALL, len(rows) * SMALL))
-    for n, drawings in enumerate(done):
-        for k, a in enumerate(drawings):
-            shows.paste(image(a), ((n % wide * BETWEEN + k) * SMALL, n // wide * SMALL))
-    save(shows, "shows")
-
-
-def save(img: Image.Image, name: str) -> None:
-    img.quantize(255, method=Image.Quantize.FASTOCTREE).save(FRAMES / f"run-Hugo-{name}.png", optimize=True)
-    print(name, img.size)
-
-
-if __name__ == "__main__":
-    main()
+def mask(pts,smooth=True,soft=.8):
+    m=Image.new("L",src.size); ImageDraw.Draw(m).polygon(curve(pts) if smooth else [(x*K,y*K) for x,y in pts],fill=255); return m.filter(ImageFilter.GaussianBlur(soft*K))
+def part(m,img=src): o=img.copy(); o.putalpha(ImageChops.multiply(img.getchannel("A"),m)); return o
+blue=src.getpixel((147*K,212*K))[:3]; near=src.getpixel((145*K,300*K))[:3]
+# torso: painted, because the arms hide its sides; the belly and the neck are Gemini's
+T=[(130,182),(116,212),(109,250),(112,282),(128,301),(166,307),(203,303),(224,284),(231,250),(226,214),(212,182),(170,178)]
+torso=Image.new("RGBA",src.size); d=ImageDraw.Draw(torso); c=curve(T); d.polygon(c,fill=(*blue,255))
+sh=Image.new("L",src.size); ImageDraw.Draw(sh).polygon(curve([(100,200),(121,215),(119,250),(124,280),(140,296),(170,300),(210,296),(215,315),(120,315),(98,280)]),fill=70); inside=mask(T)
+torso.paste((86,102,124),mask=ImageChops.multiply(sh.filter(ImageFilter.GaussianBlur(2)),inside)); torso.putalpha(inside)
+d=ImageDraw.Draw(torso); d.line(c+c[:2],fill=INK,width=round(4.6*K),joint="curve")
+r,g,b=(src.getchannel(x) for x in "RGB")
+warm=ImageChops.subtract(r,b).point(lambda v:255 if v>2 else 0); belly=ImageChops.multiply(warm.filter(ImageFilter.MedianFilter(5)),mask([(140,210),(232,210),(232,296),(140,296)],False,0))
+belly=belly.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1)); torso.alpha_composite(part(belly)); torso.alpha_composite(part(mask([(180,266),(192,266),(192,277),(180,277)],False,1)))
+torso.alpha_composite(part(mask([(140,176),(208,176),(206,196),(190,203),(165,204),(146,197)],True,1.5)))
+head=part(mask([(92,22),(236,22),(266,105),(246,160),(228,174),(212,183),(190,188),(165,189.5),(143,186.5),(126,181),(98,165)],False,.5))
+leg=Image.new("RGBA",src.size); hp=Image.new("L",src.size); ImageDraw.Draw(hp).ellipse([v*K for v in (124.5,277,170.5,318)],fill=255); leg.paste((*near,255),mask=hp.filter(ImageFilter.GaussianBlur(1)))
+leg.alpha_composite(part(mask([(112,296),(122,293),(172,297),(171.5,320),(171,343),(175,347),(175,356),(112,356)],False,.5)))
+ImageDraw.Draw(leg).line([v*K for v in (172,303,172.3,325,173.2,343)],fill=INK,width=round(4.2*K),joint='curve')
+# the far leg: the same one, darker
+dark=lambda im,f=.80:Image.merge("RGBA",(*ImageEnhance.Brightness(im.convert("RGB")).enhance(f).split(),im.getchannel("A")))
+fleg=dark(leg)
+def moved(im,at,deg=0,sy=1.0,dx=0,dy=0):
+    """Turned round a joint, forward and up is positive; `sy` shortens it along its length."""
+    a=math.radians(deg); co,si=math.cos(a),math.sin(a); cx,cy=at[0]*K,at[1]*K; X,Y=cx+dx*K,cy+dy*K
+    return im.transform(im.size,Image.AFFINE,(co,-si,cx-co*X+si*Y,si/sy,co/sy,cy-si/sy*X-co/sy*Y),Image.BICUBIC)
+HIP,FHIP,NECK,G=(144,284),(198,284),(168,186),351
+A,L=30,66      # how far a leg swings, in degrees, and how long it is
+def swing(p):
+    p%=1
+    if p<.5: return A*(1-4*p)*(.85)+A*.15*math.cos(2*math.pi*p), 0.0          # on the ground, going back evenly
+    q=(p-.5)*2; e=q*q*(3-2*q); return A*(2*e-1), math.sin(math.pi*q)**1.3      # through the air
+def cell(im):
+    s=237/291; w=im.resize((round(W*s),round(H*s)),Image.LANCZOS); o=Image.new("RGBA",(340,340)); o.paste(w,(170-round(168*s),300-round(G*s))); return o
+SHN,SHF=(125,203),(217,203); BL,DK=blue,tuple(round(v*.86) for v in blue)
+def limb(im,a,h,bend,col,bulge=0,joint=True,L1=45,L2=43):
+    """Upper arm and forearm from the shoulder to the hand; `bend` says to which side the elbow goes."""
+    dx,dy=h[0]-a[0],h[1]-a[1]; q=max(8,math.hypot(dx,dy)); f=max(1,q/(L1+L2-1)); l1,l2=L1*f,L2*f
+    c=max(-1,min(1,(l1*l1+q*q-l2*l2)/(2*l1*q))); t=math.atan2(dy,dx)+bend*math.acos(c); e=(a[0]+l1*math.cos(t),a[1]+l1*math.sin(t))
+    lay=Image.new("RGBA",im.size); d=ImageDraw.Draw(lay)
+    def blobs(g,fill):
+        cx,cy=e[0]*1.45-(a[0]+h[0])*.225,e[1]*1.45-(a[1]+h[1])*.225          # a rubbery bend instead of a corner
+        for k in range(61):
+            u=k/60; x,y=((1-u)**2*a[i]+2*u*(1-u)*(cx,cy)[i]+u*u*h[i] for i in (0,1)); r=mix(15,13,u)+g; d.ellipse([v*K for v in (x-r,y-r,x+r,y+r)],fill=fill)
+        if bulge: x,y,r=mix(a[0],e[0],.55),mix(a[1],e[1],.55)-6*bulge,13+3*bulge+g; d.ellipse([v*K for v in (x-r,y-r,x+r,y+r)],fill=fill)
+    blobs(2.3,(*INK,255)); blobs(-2.3,(*col,255))
+    ang=math.atan2(h[1]-e[1],h[0]-e[0])
+    for w in (-.55,.05,.6):                                   # fingers
+        x,y=h[0]+11*math.cos(ang+w),h[1]+11*math.sin(ang+w); d.line([v*K for v in (h[0]+6*math.cos(ang+w),h[1]+6*math.sin(ang+w),x,y)],fill=INK,width=round(2*K))
+    if joint: d.ellipse([v*K for v in (a[0]-12.4,a[1]-(18 if h[1]<a[1]-30 else 12.4),a[0]+19 if col==BL and a[0]<170 else a[0]+12.4,a[1]+13.5)],fill=(*col,255))
+    im.alpha_composite(lay)
+mix=lambda a,b,t:a+(b-a)*t
+def bell(im,x,y,turn=0):
+    lay=Image.new("RGBA",im.size); d=ImageDraw.Draw(lay); R=lambda x0,y0,x1,y1,r,c:d.rounded_rectangle([v*K for v in (x0,y0,x1,y1)],r*K,fill=c,outline=INK,width=round(3.6*K))
+    R(x-30,y-5,x+30,y+5,3,(188,150,170))
+    for s in (-1,1): R(x+s*27-7,y-17,x+s*27+7,y+17,5,(224,58,132)); R(x+s*37-5,y-12,x+s*37+5,y+12,4,(196,38,110))
+    im.alpha_composite(lay.rotate(turn,Image.BICUBIC,center=(x*K,y*K)) if turn else lay)
+def shades(im,x,y,turn=0,s=1):
+    lay=Image.new("RGBA",im.size); d=ImageDraw.Draw(lay)
+    for x0,x1 in ((-31,-2),(9,33)):
+        d.polygon([(int((x+s*u)*K),int((y+s*v)*K)) for u,v in ((x0,-9),(x1,-9),(x1-2,7),(x1-8,12),(x0+8,12),(x0+2,7))],fill=(24,26,36)); d.line([((x+s*(x0+7))*K,(y+s*5)*K),((x+s*(x0+15))*K,(y-s*4)*K)],fill=(150,165,190),width=round(3*K*s))
+    d.line([((x-s*33)*K,(y-s*8)*K),((x+s*34)*K,(y-s*8)*K)],fill=(24,26,36),width=round(5*K*s)); d.line([((x-s*31)*K,(y-s*7)*K),((x-s*50)*K,(y-s*3)*K)],fill=(24,26,36),width=round(4*K*s))
+    im.alpha_composite(lay.rotate(turn,Image.BICUBIC,center=(x*K,y*K)) if turn else lay)
+skin=src.getpixel((130*K,120*K))[:3]
+def face(lid,yawn,glasses):
+    """The head with its eyelids down (0 to 1), yawning, or with sunglasses."""
+    o=head.copy(); d=ImageDraw.Draw(o)
+    if lid>.05:
+        for x,y,w in ((160,109,13),(207.5,105,10)):
+            h=17*lid; d.rectangle([v*K for v in (x-w,y-10,x+w,y-10+h)],fill=(*skin,255)); yy=y-10+h
+            d.arc([v*K for v in (x-w+1,yy-6,x+w-1,yy+3)],15,165,fill=INK,width=round(3*K))
+    if yawn>.15:
+        x,y=188,166; w,h=19,17*yawn; d.ellipse([v*K for v in (x-w,y-6,x+w,y-6+2*h)],fill=(110,40,52),outline=INK,width=round(3.6*K)); d.ellipse([v*K for v in (x-w*.55,y-6+h*1.05,x+w*.55,y-6+1.85*h)],fill=(224,122,130))
+    if glasses: shades(o,182,105)
+    return o
+BASE=dict(n=(107,286),f=(238,284),bn=1,bf=-1,c=0,roll=0,hr=0,hy=0,lid=0,yawn=0,on=0,bulge=0,x=0,item=0,lift=0,front=0,ln=0,lf=0)
+def doll(k):
+    k={**BASE,**k}; im=Image.new("RGBA",src.size); c=k["c"]; sy=1-c/67; T=lambda p:(p[0]+k["x"],p[1]+c)
+    n,f=T(k["n"]),T(k["f"]); wide=c*.22
+    def arm_f(): limb(im,T(SHF),f,k["bf"],DK if not k["front"] else tuple(round(v*.95) for v in BL),k["bulge"],joint=k["front"]>0)
+    if not k["front"]: arm_f()
+    im.alpha_composite(moved(fleg,(144,284),k["lf"],sy,FHIP[0]-HIP[0]-8+wide,c)); im.alpha_composite(moved(torso,(168,300),k["roll"],1,k["x"]*.7,c))
+    im.alpha_composite(moved(leg,HIP,k["ln"],sy,-wide,c))
+    if k["item"]==1 : bell(im,f[0],f[1])
+    if k["front"]: arm_f()
+    hd=moved(face(k["lid"],k["yawn"],k["on"]),NECK,k["roll"]+k["hr"],1,k["x"],c+k["hy"])
+    over=n[1]<c+185 and n[0]>130                  # the hand is before the face
+    if k["item"]==2: pass
+    if over: im.alpha_composite(hd)
+    limb(im,T(SHN),n,k["bn"],BL,k["bulge"])
+    if k["item"]==1: bell(im,n[0],n[1]); 
+    if k["item"]==2: shades(im,n[0]+12,n[1]-8,-8,.8)
+    if not over: im.alpha_composite(hd)
+    return im
+def play(keys,t):
+    """Between two keys everything moves with an even start and stop; switches (item, on, front, bends) change at the key."""
+    i=max(j for j,(u,_) in enumerate(keys) if u<=t+1e-9); a={**BASE,**keys[i][1]}
+    if i+1==len(keys): return a
+    b={**BASE,**keys[i+1][1]}; q=(t-keys[i][0])/(keys[i+1][0]-keys[i][0]); q=q*q*(3-2*q); o={}
+    for m,v in a.items():
+        o[m]=v if m in("item","on","front","bn","bf") else (mix(v[0],b[m][0],q),mix(v[1],b[m][1],q)) if isinstance(v,tuple) else mix(v,b[m],q)
+    return o
+fl=dict(bn=-1,bf=1); up=dict(n=(76,157),f=(266,157),bulge=1,**fl); out=dict(n=(40,222),f=(302,222))
+FLEX=[(0,{}),(.08,dict(c=7,n=(92,270),f=(254,268),lid=.3)),(.16,dict(**out)),(.165,dict(**out,**fl)),(.25,dict(**up,c=-2,hy=-2)),(.33,dict(n=(70,168),f=(272,168),bulge=.5,c=2,**fl)),(.41,dict(**up,c=-2,lid=1,hy=-2)),(.50,dict(**up,roll=3,hr=7)),(.58,dict(**up,roll=3,hr=9,lid=1,x=-3)),(.67,dict(**up,roll=-3,hr=-5)),(.76,dict(**up,c=-2)),(.85,dict(**out,**fl)),(.855,dict(**out)),(1,{})]
+D=dict(item=1); lo=dict(n=(96,292),f=(248,290))
+LIFT=[(0,{}),(.10,dict(n=(98,294),f=(246,292),c=36,hr=-5,lid=.4)),(.105,dict(n=(98,294),f=(246,292),c=36,hr=-5,lid=.4,**D)),(.20,dict(**lo,**D)),(.29,dict(n=(92,214),f=(248,290),bulge=.6,roll=2,**D)),(.38,dict(**lo,**D)),(.47,dict(n=(96,292),f=(256,212),bulge=.6,roll=-2,**D)),(.55,dict(n=(82,190),f=(264,188),c=8,lid=.5,**D)),(.65,dict(n=(74,128),f=(272,126),c=-2,hy=-2,bulge=.5,**D)),(.74,dict(n=(74,130),f=(272,128),c=0,lid=1,bulge=.6,**D)),(.85,dict(**lo,**D)),(.93,dict(n=(98,294),f=(246,292),c=36,hr=-4,**D)),(.935,dict(n=(98,294),f=(246,292),c=36,hr=-4)),(1,{})]
+cr=dict(n=(192,240),f=(150,246),front=1,bn=1,bf=-1,on=1)
+POSE=[(0,{}),(.10,dict(n=(122,268))),(.105,dict(n=(122,268),item=2)),(.19,dict(n=(128,238),item=2,hr=-3)),(.31,dict(n=(170,113),item=2,hr=3,lid=1)),(.315,dict(n=(170,113),on=1,hr=3)),(.41,dict(n=(112,270),on=1)),(.415,dict(n=(112,270),f=(240,280),front=1,on=1)),(.52,dict(**cr,hr=5,hy=-2)),(.62,dict(**cr,hr=-3)),(.70,dict(**cr,hr=5,roll=2,hy=-1)),(.79,dict(**cr)),(.85,dict(n=(112,270),f=(240,280),front=1,on=1)),(.855,dict(n=(112,270),on=1)),(.92,dict(n=(168,112),on=1)),(.925,dict(n=(168,112),item=2)),(.97,dict(n=(122,268),item=2)),(.975,dict(n=(122,268))),(1,{})]
+YAWN=[(0,{}),(.2,dict(lid=.5,hr=-3,c=3)),(.45,dict(lid=1,yawn=1,n=(172,186),hr=7,hy=-3)),(.62,dict(lid=1,yawn=.9,n=(172,186),hr=8,hy=-3)),(.78,dict(lid=.9,c=10,hr=-6,x=5)),(1,dict(lid=1,c=42,hr=-9,x=12,n=(118,280),f=(236,278)))]
+WAKE=[(0,dict(c=42,hr=-6,x=8,n=(118,280),f=(236,278),lid=.3)),(.35,dict(c=8)),(.6,dict(n=(78,140),f=(268,138),c=-3,lid=1,hr=4,yawn=.4)),(.75,dict(n=(80,144),f=(266,142),c=-3,lid=1,hr=-3)),(1,{})]
+def lying(t):
+    """Falls gently on its back and snoozes with a hand on its belly; `t` 0 to 1."""
+    e=min(1,t/.3); e=e*e*(3-2*e); br=math.sin(2*math.pi*(t-.3)/.35) if t>.3 else 0
+    k=play(YAWN,1); k.update(c=mix(42,6,e),hr=mix(-9,4,e),x=mix(12,0,e),n=(mix(118,150,e),mix(280,250+br*1.5,e)),f=(mix(236,232,e),mix(278,282,e)))
+    im=doll(k); big=Image.new("RGBA",(1400,1400)); big.paste(im,(700-168*K,700-300*K))
+    r=big.rotate(84*e,Image.BICUBIC,center=(700,700)); s=237/291/K; r=r.resize((round(1400*s),)*2,Image.LANCZOS)
+    b=r.getbbox(); o=Image.new("RGBA",(340,340)); cx=mix(170-0,170,e); w=r.crop(b)
+    if e>.99: w=w.resize((w.width,round(w.height*(1+.018*br))),Image.LANCZOS)
+    left=round(mix(b[0]-700*s+170,170-w.width/2,e)); o.paste(w,(left,304-w.height)); return o
+def nap(t):
+    if t<.36: return cell(doll(play(YAWN,t/.36)))
+    if t<.80: return lying((t-.36)/.44)
+    if t<.86: return lying(.3*(1-(t-.80)/.06))
+    return cell(doll(play(WAKE,(t-.86)/.14)))
+def step(p):
+    """Walking: one round of both legs."""
+    n,nl=swing(p); f,fl=swing(p+.5); stand=n if p%1<.5 else f; y=L*(1-math.cos(math.radians(stand)))*.9
+    roll=1.3*math.sin(2*math.pi*p+.5); w=math.cos(2*math.pi*(p-.03)); im=Image.new("RGBA",src.size)
+    hand=lambda s,deg:(s[0]+84*math.sin(math.radians(deg))+roll*1.7,s[1]+y+84*math.cos(math.radians(deg)))
+    limb(im,(SHF[0]+roll,SHF[1]+y),hand(SHF,14+20*w),-1,DK,joint=False)
+    im.alpha_composite(moved(fleg,(144,284),f,1-.16*fl,FHIP[0]-HIP[0]-16,y-1)); im.alpha_composite(moved(torso,(168,300),-roll,1,0,y))
+    im.alpha_composite(moved(leg,HIP,n,1-.16*nl,0,y))
+    limb(im,(SHN[0]+roll*1.7,SHN[1]+y),hand(SHN,-6-26*w),1,BL)
+    im.alpha_composite(moved(head,NECK,-roll*.5+1.2*math.sin(4*math.pi*p-.9),1,roll*1.9,y+.9*math.sin(4*math.pi*p-.6)+.6)); return im
+def seen_from_front(tall):
+    c=cutout(strip.crop((340,0,680,H))); c=c.crop(c.getbbox()); c=c.resize((round(c.width*tall/c.height),tall),Image.LANCZOS)
+    o=Image.new("RGBA",(340,340)); o.paste(c,(170-c.width//2,301-tall)); return o
+def held():
+    """Hanging from the mouse: arms up, legs apart."""
+    return cell(moved(doll(dict(n=(62,150),f=(278,150),ln=-17,lf=17,hr=5,yawn=.8)),(168,200),-6))
+def pic(a):
+    what,t=a
+    return cell(step(t)) if what=="WALK" else nap(t) if what=="NAP" else cell(doll(play(globals()[what],t)))
+def sheet(rows,side):
+    o=Image.new("RGBA",(side*len(rows[0]),side*len(rows)))
+    for y,r in enumerate(rows):
+        for x,c in enumerate(r): o.paste(c if side==340 else c.resize((side,side),Image.LANCZOS),(x*side,y*side))
+    return o
+def save(im,name): im.quantize(256,method=Image.Quantize.FASTOCTREE,dither=Image.Dither.NONE).save(PEDDY/name,optimize=True)
+def main():
+    names=("FLEX","LIFT","NAP","POSE"); jobs=[("WALK",i/STEPS) for i in range(STEPS)]+[(n,i/(SHOW-1)) for n in names for i in range(SHOW)]
+    with ProcessPoolExecutor() as ex: q=list(ex.map(pic,jobs,chunksize=8))
+    walk,shows=q[:STEPS],[q[STEPS+SHOW*i:STEPS+SHOW*(i+1)] for i in range(4)]
+    stand=shows[0][0]; half=stand.resize((306,340),Image.LANCZOS); turn=Image.new("RGBA",(340,340)); turn.paste(half,(17,0)); front=seen_from_front(301-stand.getbbox()[1])
+    first=walk[::3]+[lying(.3+.35/4),lying(.3+.35*3/4),held(),shows[0][round(.25*SHOW)],stand,turn,front,front]
+    save(sheet([first]+[[r[round(i*(SHOW-1)/15)] for i in range(16)] for r in shows],340),"frames/run-Hugo.png")
+    save(sheet([walk],340),"frames/run-Hugo-moves.png"); save(sheet(shows,SMALL),"frames/run-Hugo-shows.png")
+    stand.crop(stand.getbbox()).save(PEDDY/"pets/run-Hugo.png",optimize=True)
+if __name__=="__main__": main()

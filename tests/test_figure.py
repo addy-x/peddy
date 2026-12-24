@@ -107,6 +107,11 @@ def test_lime_has_four_tricks_and_a_smooth_crawl():
     assert len(f.moves) == 36
 
 
+def test_a_pale_pet_gets_the_picked_colour_too():
+    looks = {figure.Figure(PETS["Hugo"], 60, 42, hue).drawing("stand", 0).tobytes() for hue in (None, *figure.COLOURS.values())}
+    assert len(looks) == 1 + len(figure.COLOURS)
+
+
 def test_hugo_and_lime_are_not_made_by_the_script():
     script = (Path(__file__).parent.parent / "packaging" / "make_pets.py").read_text("utf-8")
     assert "run-Coco" in script and "run-Hugo" not in script and "crawl-Lime" not in script     # it would write over the finished drawings

@@ -1,7 +1,7 @@
 """How the pet looks at any moment: the right drawing, turned, squeezed, in its colour, smooth or in dots.
 
-Each built-in pet has a row of drawings in peddy/frames, made by packaging/make_pets.py; Hugo and Lime came finished, with four more
-rows for their tricks. A picture of your own is one
+Each built-in pet has a row of drawings in peddy/frames, made by packaging/make_pets.py, Hugo's by packaging/make_hugo.py; Lime's came
+finished. These two have four more rows for their tricks. A picture of your own is one
 drawing; it hops, leans, breathes and does its trick as a whole. With a sheet of drawings in the folder frames beside it,
 under the same name, it moves like a built-in one. That sheet may have more rows, each a trick of 16 drawings.
 A second sheet, with "-moves" after the name, may give any number of drawings for one round of moving, for a smoother one.
@@ -38,8 +38,10 @@ COLOURS = {"빨강": 2, "주황": 26, "노랑": 46, "초록": 130, "하늘": 190
 def main_hue(img: Image.Image) -> int:
     """0 to 255: the hue most of the coloured part has."""
     h, s, v = img.convert("RGB").convert("HSV").split()
-    mask = ImageChops.multiply(s.point(lambda x: 255 * (x > 70)), v.point(lambda x: 255 * (x > 90)))
-    mask = ImageChops.multiply(mask, img.getchannel("A").point(lambda x: 255 * (x > 200)))
+    solid = ImageChops.multiply(img.getchannel("A").point(lambda x: 255 * (x > 200)), v.point(lambda x: 255 * (x > 90)))
+    mask = ImageChops.multiply(s.point(lambda x: 255 * (x > 70)), solid)
+    if ImageStat.Stat(mask).sum[0] < 0.05 * ImageStat.Stat(solid).sum[0]:       # a pale one, like Hugo
+        mask = ImageChops.multiply(s.point(lambda x: 255 * (x > 35)), solid)
     counts = h.histogram(mask)
     near = [sum(counts[(i + d) % 256] for d in range(-6, 7)) for i in range(256)]
     return near.index(max(near))

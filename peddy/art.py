@@ -4,7 +4,7 @@ A pet is one picture, and its file name says the rest: "run-말.png" runs on the
 along it, "fly-드래곤.png" flies over it; without any of these it runs. The character looks to the right. A picture with a see-through
 background is used as it is; from any other one the plain background is removed.
 
-peddy/pets/     the pets that come with the app, made by packaging/make_pets.py (Hugo and Lime came finished)
+peddy/pets/     the pets that come with the app, made by packaging/make_pets.py (Hugo by make_hugo.py; Lime came finished)
 ~/.peddy/pets/  your own; one with the same name replaces the app's
 """
 from __future__ import annotations
