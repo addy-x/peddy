@@ -9,6 +9,7 @@ from typing import Callable
 FAST, SLOW = 95, 14      # pixels a second with everything left, and with almost nothing left
 PUSH = 130               # how fast it speeds up and slows down, pixels a second each second
 STRIDE = 52              # pixels a runner covers with one round of its legs (two steps)
+STRIDES = {"Hugo": 34}   # upright on short legs: with longer steps its feet would slide
 REACH = 40               # pixels a crawler covers each time it reaches forward and gathers itself again
 STICKY = 0.5             # how fast it is, of the speed of the others
 TURN = 3.4               # turning round takes 2 / TURN seconds
@@ -156,9 +157,10 @@ TRICKS = {"Bonk": Trick(1.3, _somersault), "Donut": Trick(2.0, _wheel), "Tank": 
           "Manto": Trick(2.4, _loop), "Twirl": Trick(2.2, _pirouette), "Mochi": Trick(2.4, _dance),
           "Bloop": Trick(2.8, _puff), "Echo": Trick(1.8, _breach), "Zip": Trick(1.4, _somersault), "Lotl": Trick(1.8, _cheer),
           "Maple": Trick(1.9, _pounce), "Nimbus": Trick(2.2, _wheel), "Pip": Trick(1.9, _slide),
-          "Yuzu": Trick(3.0, _bask), "Inky": Trick(2.4, _stretch), "Coco": Trick(2.2, _prance)}
+          "Yuzu": Trick(3.0, _bask), "Inky": Trick(2.4, _stretch), "Coco": Trick(2.2, _prance),
+          "Hugo": Trick(3.4, _jump)}   # Hugo has four rows of drawings instead; this is how long each takes
 JUMP = Trick(1.0, _jump)
-SHOW = 2.4                # seconds a row of drawings for a trick takes
+SHOW = 2.4                # seconds a row of drawings for a trick takes in a pet of your own
 
 
 # ---- everyday moving -----------------------------------------------------------------------------
@@ -176,8 +178,9 @@ class Motion:
     `step` moves it on."""
 
     def __init__(self, flies: bool, x: float, trick: Trick = JUMP, beat: float = 2, rng: random.Random | None = None,
-                 crawls: bool = False, shows: int = 0) -> None:
+                 crawls: bool = False, shows: int = 0, stride: float = STRIDE) -> None:
         self.flies, self.x, self.trick, self.beat, self.crawls = flies, x, trick, beat, crawls
+        self.stride = stride
         self.stay = False        # it walks, looks around and does its tricks in one place
         self.shows, self.show = shows, 0     # how many tricks are rows of drawings, and which one it does now
         self.rng = rng or random.Random()
@@ -296,7 +299,7 @@ class Motion:
                 self.do_trick()
         if self.trick_u is None:
             return Act()
-        self.trick_u += dt / (SHOW if self.shows else self.trick.seconds)
+        self.trick_u += dt / (SHOW if self.shows and self.trick is JUMP else self.trick.seconds)
         if self.trick_u >= 1:
             self.trick_u, self.trick_in = None, self.rng.uniform(*TRICK_EVERY)
             return Act()
@@ -343,7 +346,7 @@ class Motion:
         if pace <= 4:   # stands, or does a trick
             self.phase = 0.0
             return self.pose(2 * act.up * room, 0, self.breath() * act.high, act, "move" if act.up else "stand")
-        self.phase = (self.phase + max(0.5, pace / STRIDE) * dt) % 1
+        self.phase = (self.phase + max(0.5, pace / self.stride) * dt) % 1
         step = abs(math.sin(2 * math.pi * self.phase))    # up and down with each of the two steps
         fast = min(1.0, pace / FAST)
         return self.pose(0.35 * room * step * fast, 3 * math.sin(4 * math.pi * self.phase) * fast, act.high, act)

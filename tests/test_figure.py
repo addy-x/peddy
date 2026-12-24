@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from PIL import Image, ImageChops, ImageFilter
 
@@ -86,6 +88,13 @@ def test_a_picture_of_your_own_is_drawn_as_a_whole(tmp_path):
     assert f.picture("move", 0).tobytes() == f.picture("sleep", 0.5).tobytes()
 
 
+def test_hugo_has_four_tricks_and_is_not_made_by_the_script():
+    f = figure.Figure(PETS["Hugo"], 60, 42)
+    assert len(f.shows) == 4 and all(c.getbbox() for r in f.shows for c in r)
+    script = (Path(__file__).parent.parent / "packaging" / "make_pets.py").read_text("utf-8")
+    assert "run-Coco" in script and "run-Hugo" not in script     # it would write over the finished drawings
+
+
 def own_sheet(folder, columns, rows):
     """A pet of your own whose drawings are blocks, each of another height."""
     (folder / "frames").mkdir()
@@ -128,7 +137,7 @@ def test_turning_round_keeps_its_body_and_has_no_jump(name):
     f = figure.Figure(PETS[name], 60, 42)
     if f.turns:     # these have drawings for it
         looks = {f.picture("stand", 0, k / 10).tobytes() for k in range(11)}
-        assert len(looks) == 4
+        assert len(looks) == len({f.cells[n].tobytes() for n in figure.TURN}) >= 3   # two of Hugo's are the same
         return
     wide = lambda face: (lambda b: b[2] - b[0])(f.picture("stand", 0, face).getbbox())
     assert min(wide(k / 10) for k in range(-10, 11)) > 0.5 * wide(1)      # never thin like paper

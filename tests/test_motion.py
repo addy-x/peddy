@@ -3,7 +3,7 @@ import random
 import pytest
 
 from peddy.bubble import WAIT_S, lowest, run as moved
-from peddy.motion import FAST, JUMP, LOOP, NAP_EVERY, NEAR, SHOW, TRICKS, Motion, speed
+from peddy.motion import FAST, JUMP, LOOP, NAP_EVERY, NEAR, SHOW, STRIDE, STRIDES, TRICKS, Motion, speed
 from peddy.sources import Item
 
 DT, ROOM = 0.02, 8
@@ -58,7 +58,7 @@ def test_a_trick_ends_as_it_began_and_stays_on_the_taskbar(name):
     poses = run(m, trick.seconds - 2 * DT)
     assert m.trick_u is not None and all(0 <= p.up <= (2 * ROOM if name != "Manto" else 2 * LOOP + ROOM) for p in poses)
     assert len({(p.lean, p.high, round(p.face, 1), round(p.up)) for p in poses}) > 8
-    assert name is None or name == "Manto" or any(p.look == "trick" for p in poses)
+    assert name in (None, "Manto", "Hugo") or any(p.look == "trick" for p in poses)     # Hugo has rows of drawings
     last = trick.at(0.999)
     assert last.spin % 360 < 2 or last.spin % 360 > 358
     assert abs(last.high - 1) < 0.02 and last.turn > 0.98 and last.up < 0.02
@@ -154,3 +154,21 @@ def test_tricks_of_drawings_run_through_their_row_and_all_get_their_turn():
         seen.add(poses[0].look)
         run(m, 1)
     assert seen == {"show0", "show1", "show2"} and m.trick_u is None
+
+
+def test_short_legs_take_more_steps_for_the_same_way():
+    rounds = {}
+    for stride in (STRIDE, STRIDES["Hugo"]):
+        m, turned, before = Motion(False, 1500, rng=random.Random(3), stride=stride), 0.0, 0.0
+        for _ in range(2000):
+            m.step(0.02, 80, 0, 3000, 11)
+            turned, before = turned + (m.phase - before) % 1 * (m.phase > 0), m.phase
+        rounds[stride] = turned
+    assert rounds[STRIDES["Hugo"]] > 1.3 * rounds[STRIDE]
+
+
+def test_the_drawn_tricks_of_a_built_in_pet_take_their_own_time():
+    m = Motion(False, 1500, TRICKS["Hugo"], rng=random.Random(1), shows=4)
+    m.do_trick()
+    looks = [m.step(0.02, 80, 0, 3000, 11).look for _ in range(round(TRICKS["Hugo"].seconds / 0.02) + 3)]
+    assert looks.count(f"show{m.show}") * 0.02 == pytest.approx(TRICKS["Hugo"].seconds, abs=0.05)

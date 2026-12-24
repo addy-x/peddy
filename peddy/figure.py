@@ -1,6 +1,7 @@
 """How the pet looks at any moment: the right drawing, turned, squeezed, in its colour, smooth or in dots.
 
-Each built-in pet has a row of drawings in peddy/frames, made by packaging/make_pets.py. A picture of your own is one
+Each built-in pet has a row of drawings in peddy/frames, made by packaging/make_pets.py; Hugo came finished, with four more
+rows for its tricks. A picture of your own is one
 drawing; it hops, leans, breathes and does its trick as a whole. With a sheet of drawings in the folder frames beside it,
 under the same name, it moves like a built-in one. That sheet may have more rows, each a trick of 16 drawings.
 A second sheet, with "-moves" after the name, may give any number of drawings for one round of moving, for a smoother one.

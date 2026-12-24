@@ -18,7 +18,7 @@ from . import art
 from .bubble import Bubble, Card, Line, lowest
 from .figure import DOT, SHOWN, Figure
 from .ground import Track, strips
-from .motion import JUMP, TRICKS, Motion, Pose, speed
+from .motion import JUMP, STRIDE, STRIDES, TRICKS, Motion, Pose, speed
 from .win import Sprite, away_seconds, keep_above_taskbar, monitors, pixels
 
 FRAME_MS = 22
@@ -68,7 +68,8 @@ class PetWindow:
                 place = main / app.s + random.uniform(-300, 300)
             self.motion = Motion(pet.flies, place, TRICKS.get(pet.name, JUMP)
                                  if pet.path.parent == art.BUILT_IN else JUMP, self.figure.beat,
-                                 crawls=pet.crawls, shows=len(self.figure.shows))
+                                 crawls=pet.crawls, shows=len(self.figure.shows),
+                                 stride=STRIDES.get(pet.name, STRIDE) if pet.path.parent == art.BUILT_IN else STRIDE)
             self.look()
         except Exception:
             top.destroy()

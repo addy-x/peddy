@@ -4,11 +4,11 @@
 
 **[⬇ 설치 파일 내려받기 (Peddy-Setup.zip)](https://github.com/addy-x/peddy/releases/latest/download/Peddy-Setup.zip)** · [변경 기록](CHANGELOG.md) · [모든 버전](https://github.com/addy-x/peddy/releases)
 
-![Peddy의 캐릭터 16가지. 위는 날아다니는 Manto, Twirl, Mochi, Echo, Bloop, Zip, 아래는 땅에서 다니는 Bonk, Donut, Tank, Lotl, Maple, Nimbus, Pip, Yuzu, Inky, Coco](docs/images/characters.png)
+![Peddy의 캐릭터 17가지. 위는 날아다니는 Manto, Twirl, Mochi, Echo, Bloop, Zip, 아래는 땅에서 다니는 Bonk, Donut, Tank, Lotl, Maple, Nimbus, Pip, Yuzu, Inky, Coco, Hugo](docs/images/characters.png)
 
 | | |
 |---|---|
-| **캐릭터 16가지** | 가오리 Manto를 비롯해 나는 여섯과 땅에서 다니는 열, 저마다 다른 재주, 내 그림도 넣기 |
+| **캐릭터 17가지** | 가오리 Manto를 비롯해 나는 여섯과 땅에서 다니는 열하나, 저마다 다른 재주, 내 그림도 넣기 |
 | **작업 표시줄이 놀이터** | 모니터가 여러 대면 모두 오가고, 마우스로 집어 옮기기 |
 | **시각 알림** | 정각마다 재주와 함께 알림, 누르면 날짜와 시각(AI Battery를 함께 쓰면 남은 사용량) |
 | **Claude Code 답변** | 새 답변을 말풍선으로, 우클릭하면 마지막 답변 전체 보기 |
@@ -49,7 +49,7 @@
 - **캐릭터:** 처음에는 Manto가 나옵니다. 트레이 메뉴 `캐릭터`에서 그림을 보고 바꿉니다.
 - **옮기기:** 마우스로 끌어다 놓으면 한동안 그 근처에 머뭅니다.
 - **제자리에 두기:** 트레이 메뉴에서 켜면 돌아다니지 않고 그 자리에서 걷고 재주를 부립니다. 끌어다 놓으면 새 자리에 머물고, 다시 켜도 그 자리에 있습니다.
-- **재주:** 캐릭터마다 하나씩 있습니다. 트레이 메뉴 `재주 부리기`로 시킬 수 있습니다.
+- **재주:** 캐릭터마다 하나씩 있습니다. 하마 Hugo는 근육 자랑, 덤벨 들기, 낮잠, 선글라스 쓰기 네 가지 중 하나를 보여 줍니다. 트레이 메뉴 `재주 부리기`로 시킬 수 있습니다.
 - **잠:** 가끔 졸고, 3분 동안 컴퓨터를 쓰지 않으면 잡니다. 트레이 메뉴 `재우기`로 재울 수도 있습니다.
 - **색과 모양:** 트레이 메뉴 `색`에서 고르거나 저절로 바뀌게 하고, `모양`에서 도트로 바꿉니다. 몸 색만 파스텔톤으로 바뀝니다. Inky에는 `치즈`와 `고등어` 무늬도 있습니다.
 - **숨기기:** 트레이 메뉴 `펫 보이기`를 끕니다. 전체 화면으로 쓰는 동안에는 저절로 숨습니다.
@@ -215,7 +215,7 @@ AI Battery에서는 `~/.claude`의 `jam-usage.json`, `claude-usage.json`, 연결
 
 ### 그림
 
-기본 캐릭터의 동작 그림은 Gemini가 그린 `design/pet-motion`의 원본으로 `packaging/make_pets.py`가 만듭니다. Maple, Yuzu, Inky, Coco의 원본은 걷는 모습과 색 등을 손본 것입니다. 처음 시안은 `design/pet-concepts`에 있습니다.
+기본 캐릭터의 동작 그림은 Gemini가 그린 `design/pet-motion`의 원본으로 `packaging/make_pets.py`가 만듭니다. Maple, Yuzu, Inky, Coco의 원본은 걷는 모습과 색 등을 손본 것입니다. Hugo는 완성된 그림을 `peddy/pets`와 `peddy/frames`에 바로 넣은 것이라 `make_pets.py`로 만들지 않습니다. 처음 시안은 `design/pet-concepts`에 있습니다.
 
 이 README의 그림은 앱의 그리기 코드에 예시 값을 넣어 만든 것입니다.
 
