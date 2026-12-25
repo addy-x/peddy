@@ -6,11 +6,13 @@ drawing; it hops, leans, breathes and does its trick as a whole. With a sheet of
 under the same name, it moves like a built-in one. That sheet may have more rows, each a trick of 16 drawings.
 A second sheet, with "-moves" after the name, may give any number of drawings for one round of moving, for a smoother one.
 Hugo also has one with "-shows": its tricks with more drawings, in as many rows as it has tricks (packaging/make_hugo.py).
+A pet in an outfit has another row for it, with every drawing at the same place (packaging/make_outfits.py).
 """
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from itertools import zip_longest
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageStat
@@ -79,9 +81,9 @@ def body_of(img: Image.Image) -> Body:
     return Body(hue, *(min(250, max(30, ImageStat.Stat(c, mask).median[0])) for c in (s, v)), False)
 
 
-def recolour(img: Image.Image, degrees: float | None, body: Body | None = None) -> Image.Image:
+def recolour(img: Image.Image, degrees: float | None, body: Body | None = None, cloth: Image.Image | None = None) -> Image.Image:
     """The body gets this hue in a pastel tone, with its shades kept. Everything of another colour stays as it is: the
-    outline, the eyes, a light belly, a beak, a toy."""
+    outline, the eyes, a light belly, a beak, a toy. So does what is white in `cloth`."""
     if degrees is None:
         return img
     body = body or body_of(img)
@@ -103,6 +105,8 @@ def recolour(img: Image.Image, degrees: float | None, body: Body | None = None) 
                                    s.point(slope(body.strong * 0.3, body.strong * 0.5)))
         part = ImageChops.multiply(part, v.point(slope(body.bright * 0.35, body.bright * 0.55)))
         s = s.point(bent(body.strong, strong))
+    if cloth:
+        part = ImageChops.subtract(part, cloth)
     painted = Image.merge("HSV", (Image.new("L", img.size, round(degrees * 256 / 360) % 256), s, v.point(bent(body.bright, bright)))).convert("RGB")
     out = Image.composite(painted, rgb, part)
     out.putalpha(img.getchannel("A"))
@@ -129,17 +133,44 @@ def melted(img: Image.Image, share: float) -> Image.Image:
     return out
 
 
+def in_cells(path: Path, mode: str = "RGBA") -> list[list[Image.Image]]:
+    """The rows of drawings in a file."""
+    sheet = Image.open(path).convert(mode)
+    return [[sheet.crop((n * CELL, y, (n + 1) * CELL, y + CELL)) for n in range(sheet.width // CELL)]
+            for y in range(0, sheet.height - CELL + 1, CELL)]
+
+
+def row_file(pet: art.Pet) -> Path:
+    """Its row of drawings, without clothes; one of your own may not have any."""
+    ours = {art.BUILT_IN: FRAMES, art.BUILT_IN / "coats": FRAMES / "coats"}
+    return ours.get(pet.path.parent, pet.path.parent / "frames") / f"{pet.path.stem}.png"
+
+
+def clothes_files(pet: art.Pet) -> tuple[Path, Path]:
+    """Its row of drawings in the outfit it wears, and where the cloth is in them."""
+    folder = art.CLOTHES / pet.wears
+    return folder / f"{pet.path.stem}.png", folder / f"{pet.path.stem}-cloth.png"
+
+
+def icon(pet: art.Pet, size: int, hue: float | None) -> Image.Image:
+    """The pet in its colour and clothes, in the middle of a see-through square."""
+    if not pet.wears:
+        return recolour(art.icon(pet, size), hue)
+    row, cloth = (Image.open(f) for f in clothes_files(pet))
+    first = (0, 0, CELL, CELL)
+    img = recolour(row.convert("RGBA").crop(first), hue, body_of(art.load(pet)) if hue is not None else None, cloth.convert("L").crop(first))
+    return art.framed(img.crop(img.getbbox()), size)
+
+
 class Figure:
     """`width` and `height` are of the pet as it stands."""
 
     def __init__(self, pet: art.Pet, width: int, height: int, hue: float | None = None, dot: int = 0) -> None:
-        own = FRAMES if pet.path.parent == art.BUILT_IN else FRAMES / "coats" if pet.path.parent == art.BUILT_IN / "coats" else pet.path.parent / "frames"
-        row = own / f"{pet.path.stem}.png"
-        self.framed, rows = row.is_file(), []
+        row = row_file(pet)
+        self.wears = pet.wears
+        own, self.framed, rows, cloth, hat = row.parent, row.is_file(), [], [], 0
         if self.framed:
-            sheet = Image.open(row).convert("RGBA")
-            rows = [[sheet.crop((n * CELL, y, (n + 1) * CELL, y + CELL)) for n in range(sheet.width // CELL)]
-                    for y in range(0, sheet.height - CELL + 1, CELL)]
+            rows = in_cells(row)
             if not rows or len(rows[0]) not in (12, 16) or not rows[0][0].getbbox():
                 raise ValueError(f"{row}: 12 or 16 drawings of {CELL} x {CELL} in a row are needed")
             cells = rows[0]
@@ -148,6 +179,12 @@ class Figure:
         else:
             cells = [art.load(pet)]
             (w, h), below = cells[0].size, 0
+        body = body_of(cells[0])
+        if pet.wears:       # as large as without clothes, and with the same body to be coloured
+            drawings, masks = clothes_files(pet)
+            cells = in_cells(drawings)[0]
+            cloth = in_cells(masks, "L")[0] if hue is not None else []
+            hat = max(0, box[1] - min(c.getbbox()[1] for c in cells[:ROUND]))
         more, moves = own / f"{pet.path.stem}-moves.png", []
         if self.framed and more.is_file():
             sheet = Image.open(more).convert("RGBA")
@@ -162,10 +199,11 @@ class Figure:
         scale = min(width / w, height / h)
         self.width, self.height = round(w * scale), round(h * scale)
         self.below = below * scale                   # from the ground to the bottom edge of a drawing
-        body = body_of(cells[0])
+        self.hat = round(hat * scale)                # how far its clothes reach over its head
         size = max(1, round(cells[0].width * scale)), max(1, round(cells[0].height * scale))
-        ready = lambda drawings: [recolour(c, hue, body).resize(size, Image.LANCZOS) for c in drawings]
-        self.cells, self.shows = ready(cells), [ready(r) for r in shows]
+        ready = lambda drawings, cloth=(): [recolour(c, hue, body, m).resize(size, Image.LANCZOS)
+                                            for c, m in zip_longest(drawings, cloth)]
+        self.cells, self.shows = ready(cells, cloth), [ready(r) for r in shows]
         self.moves = ready(moves) or self.cells[:ROUND]
         self.dot, self.thick = dot, THICK.get(pet.name, 0.62)
         self.beat, self.stand = BEATS.get(pet.name, 2), TURN[0] if self.turns else STAND.get(pet.name, 0) if self.framed else 0

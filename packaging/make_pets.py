@@ -136,14 +136,13 @@ def pieces(sheet: Image.Image, lines: int) -> list[Image.Image]:
     return out
 
 
-def frames(sheet: Image.Image, colours: dict, lines: int = 3, own: int = 0, bare: tuple = ()) -> Image.Image:
-    sheet = cutout(sheet, own)
+def drawn(sheet: Image.Image, colours: dict, lines: int = 3, bare: tuple = ()) -> list[Image.Image]:
+    """The drawings of a sheet without its background, each in the middle of a cell with room round it."""
     alone = pieces(sheet, lines)
-    count = len(alone)
     w, h = sheet.width // 4, sheet.height // lines
     big = 2 * w
     cells = []
-    for n in range(count):
+    for n in range(len(alone)):
         x, y = n % 4 * w, n // 4 * h
         cell = Image.new("RGBA", (big, big))
         cell.paste(alone[n], ((big - w) // 2 - x, (big - h) // 2 - y))
@@ -152,30 +151,45 @@ def frames(sheet: Image.Image, colours: dict, lines: int = 3, own: int = 0, bare
         if n in bare:
             cell = outlined(cell, 3)
         cells.append(cell)
-    cells[1:8] = [shifted(c, *moved_onto(c, cells[0])) for c in cells[1:8]]
+    return cells
+
+
+def places(cells: list[Image.Image]) -> list[tuple[int, int]]:
+    """Where in each drawing the corner of its square in the row is, so that they all stand at the same place."""
+    moves = [(0, 0), *(moved_onto(c, cells[0]) for c in cells[1:8])]
     around = cells[0].getbbox()
-    middle, feet = (around[0] + around[2]) // 2, max(c.getbbox()[3] for c in cells[:8])
-    for n in range(8, count):   # lying on the ground, or hanging and turning around the middle
-        box = cells[n].getbbox()
-        cells[n] = shifted(cells[n], middle - (box[0] + box[2]) // 2, feet - box[3])
-    side = figure.CELL
-    row = Image.new("RGBA", (count * side, side))
-    for n, cell in enumerate(cells):   # the middle of the first drawing and the ground at a fixed place in each cell
-        at = middle - side // 2, feet - figure.GROUND
+    middle, feet = (around[0] + around[2]) // 2, max(shifted(c, *by).getbbox()[3] for c, by in zip(cells, moves))
+    for cell in cells[8:]:   # lying on the ground, or hanging and turning around the middle
         box = cell.getbbox()
-        assert at[0] < box[0] and at[1] < box[1] and box[2] < at[0] + side, (n, box, at)
-        row.paste(cell.crop((*at, at[0] + side, at[1] + side)), (n * side, 0))
+        moves.append((middle - (box[0] + box[2]) // 2, feet - box[3]))
+    # the middle of the first drawing and the ground are at a fixed place in each square
+    return [(middle - figure.CELL // 2 - dx, feet - figure.GROUND - dy) for dx, dy in moves]
+
+
+def in_a_row(cells: list[Image.Image], at: list[tuple[int, int]]) -> Image.Image:
+    side = figure.CELL
+    row = Image.new("RGBA", (len(cells) * side, side))
+    for n, (cell, (x, y)) in enumerate(zip(cells, at)):
+        box = cell.getbbox()
+        assert x < box[0] and y < box[1] and box[2] < x + side and box[3] <= y + side, (n, box, (x, y))
+        row.paste(cell.crop((x, y, x + side, y + side)), (n * side, 0))
     return row
+
+
+def cells_of(source: str) -> list[Image.Image]:
+    """The drawings of a sheet in design/pet-motion."""
+    sheet = Image.open(ROOT / "design" / "pet-motion" / f"{source}.png")
+    return drawn(cutout(sheet, OWN.get(source, 0)), PETS[source][1], LINES.get(source, 3), BARE.get(source, ()))
 
 
 def main() -> None:
     for folder in (figure.FRAMES, art.BUILT_IN):
         (folder / "coats").mkdir(parents=True, exist_ok=True)
-    for source, (name, colours) in PETS.items():
+    for source, (name, _) in PETS.items():
         if sys.argv[1:] and source not in sys.argv[1:]:
             continue
-        row = frames(Image.open(ROOT / "design" / "pet-motion" / f"{source}.png"), colours, LINES.get(source, 3), OWN.get(source, 0),
-                     BARE.get(source, ()))
+        cells = cells_of(source)
+        row = in_a_row(cells, places(cells))
         row.quantize(255, method=Image.Quantize.FASTOCTREE).save(figure.FRAMES / f"{name}.png", optimize=True)
         first = row.crop((0, 0, figure.CELL, figure.CELL))
         first.crop(first.getbbox()).save(art.BUILT_IN / f"{name}.png", optimize=True)

@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -14,12 +14,12 @@ def make(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "SETTINGS", tmp_path / "home" / "settings.json")
     opened, closed = [], []
     monkeypatch.setattr(pet, "PetWindow", lambda a, p, hue: opened.append(p.name) or SimpleNamespace(
-        pet=p, bubble=None, close=lambda: closed.append(p.name)))
+        pet=p, bubble=None, close=lambda: closed.append(p.name), figure_in=lambda hue: None, dress=lambda figure: None))
 
     def build(settings=None):
         a = app.App.__new__(app.App)
         a.settings, a.pet, a.notify, a.update_tray = settings or {}, None, None, None
-        a.shift, a.sleeping, a.hour = 0, False, 9
+        a.shift, a.sleeping, a.hour, a.worn, a.day = 0, False, 9, "", app.date.today()
         a.pets = art.catalog((art.BUILT_IN,))
         a.opened, a.closed = opened, closed
         return a
@@ -218,7 +218,7 @@ def test_space_while_held_makes_it_stay_and_go_about_again(make, monkeypatch, mo
     window = WINDOW.__new__(WINDOW)
     window.app, window.pet, window.bubble, window.card, window.space, window.news = a, a.pets["Inky"], None, None, None, []
     window.grown, window.sink, window.sleepy, window.x, window.head = 2, 5, False, 600, 650
-    window.figure = SimpleNamespace(width=60, height=40)
+    window.figure = SimpleNamespace(width=60, height=40, hat=0)
     window.top = SimpleNamespace(winfo_pointerxy=lambda: (600, 400))
     window.track = SimpleNamespace(length=2000, nearest=lambda x, y: x, at=lambda t: (t, 700, SimpleNamespace(area=(0, 0, 2000, 700))))
     window.motion, window.close, a.pet = pet.Motion(False, 300), lambda: None, window
@@ -285,7 +285,123 @@ def test_what_walks_stands_a_little_into_the_taskbar(make, name, flies, crawls, 
     window.app, window.bubble, window.held, window.sleepy, window.sprite = a, None, None, False, None
     window.pet = art.Pet(name, flies, a.pets["Inky"].path, crawls)
     window.sink, window.grown = 1 if flies else pet.SINK, 1
-    window.figure = SimpleNamespace(width=60, height=40)
+    window.figure = SimpleNamespace(width=60, height=40, hat=0)
     window.track = SimpleNamespace(length=1000, at=lambda t: (t, 700, SimpleNamespace(area=(0, 0, 1000, 700))))
     window.motion = SimpleNamespace(x=300, step=lambda *args, **more: pet.Pose(300, 0, 1, 0, 1, 0))
     assert window.live(0.02)[1] + 40 / 2 == 700 + sink      # its feet
+
+
+@pytest.fixture
+def on(monkeypatch):
+    """Set the day the app thinks it is."""
+    def set_day(*day):
+        monkeypatch.setattr(app, "date", type("Day", (date,), {"today": classmethod(lambda cls: date(*day))}))
+    return set_day
+
+
+def wears(a, name=None):
+    return a.dressed(a.pets[name or a.pet_name()]).wears
+
+
+def test_it_dresses_for_the_month(make, on):
+    a = make({"pet": "Pip"})
+    december = []
+    for day in range(1, 32):
+        on(2026, 12, day)
+        december.append(wears(a))
+        assert wears(make({"pet": "Pip"})) == december[-1]      # the same after a restart
+    assert set(december) == {"santa", "rudolph"} and 8 <= december.count("santa") <= 23
+    on(2027, 1, 1)
+    assert wears(a) == "newyear" and a.wardrobe() == app.BY_MONTH
+    on(2027, 2, 1)
+    assert wears(a) == ""
+
+
+def test_a_pet_without_drawings_in_an_outfit_wears_another_or_none(make, on):
+    a = make()
+    for day in range(1, 32):
+        on(2026, 12, day)
+        assert wears(a, "Hugo") == wears(a, "Lime") == ""
+        for name in a.pets:
+            assert wears(a, name) or name in ("Hugo", "Lime")
+    a.settings["pet"] = "Hugo"
+    a.pick_outfit("산타")
+    assert a.wardrobe() == "산타" and wears(a) == "" and not a.has("산타")
+
+
+def test_an_outfit_picked_by_hand_is_for_the_month_and_none_stays(make, on):
+    on(2026, 12, 25)
+    a = make({"pet": "Pip"})
+    a.pick_outfit("새해")
+    assert wears(a) == "newyear" and json.loads(store.SETTINGS.read_text("utf-8"))["outfit_month"] == "2026-12"
+    on(2026, 12, 31)
+    assert wears(a) == "newyear"
+    a.pick_outfit("루돌프")
+    on(2027, 1, 1)
+    assert a.wardrobe() == app.BY_MONTH and wears(a) == "newyear"
+    a.pick_outfit("산타")
+    assert wears(a) == "santa"
+    on(2027, 2, 1)
+    assert wears(a) == ""
+    a.pick_outfit(app.BARE)
+    on(2027, 12, 3)
+    assert a.wardrobe() == app.BARE and wears(a) == ""
+    a.pick_outfit(app.BY_MONTH)
+    assert wears(a) in ("santa", "rudolph")
+    assert make({"outfit": "우주복", "outfit_month": "2027-12"}).wardrobe() == make({"outfit": []}).wardrobe() == app.BY_MONTH
+
+
+def test_it_changes_while_it_runs(make, on):
+    on(2026, 12, 31)
+    a, told = make({"pet": "Inky", "colour": "치즈"}), []
+    a.update_tray = lambda: told.append(a.day)
+    a.worn = wears(a)
+
+    def dress(figure):
+        a.worn = figure
+    a.pet = SimpleNamespace(pet=a.pets["Inky"], figure_in=lambda hue: wears(a), dress=dress)
+    a.change_clothes()
+    assert told == [] and a.worn in ("santa", "rudolph")
+    on(2027, 1, 1)
+    a.change_clothes()
+    a.change_clothes()
+    assert a.worn == "newyear" and told == [date(2027, 1, 1)]
+    a.pet = None                        # hidden: the menu still has to follow the month
+    on(2027, 2, 1)
+    a.change_clothes()
+    assert len(told) == 2
+
+
+def test_the_window_draws_the_outfit(make, on, monkeypatch):
+    monkeypatch.setattr(pet, "Sprite", lambda top, w, h: SimpleNamespace(w=w, h=h, close=lambda: None))
+    on(2027, 1, 10)
+    a = make({"pet": "Inky", "colour": "고등어"})
+    a.px = round
+    window = WINDOW.__new__(WINDOW)
+    window.app, window.pet, window.sprite, window.top, window.grown = a, a.pets["Inky"], None, SimpleNamespace(geometry=lambda size: None), 1
+    window.dress(window.figure_in(None))
+    window.sprite = pet.Sprite(None, window.side, window.side)
+    assert a.worn == window.figure.wears == "newyear"
+    a.pet = window
+    window.close = lambda: None
+    before = app.tray_image(a).tobytes()
+    a.pick_outfit(app.BARE)
+    assert a.worn == window.figure.wears == "" and window.sprite.w == window.side
+    assert app.tray_image(a).tobytes() != before
+
+
+def test_the_menu_of_outfits(make, on, monkeypatch):
+    """Built as in run_tray, with a tray that only keeps its menu."""
+    pystray = pytest.importorskip("pystray", exc_type=ImportError)
+    kept = []
+    monkeypatch.setattr(app, "tray_icon", lambda a, name, image, title, menu: kept.append(menu) or SimpleNamespace(run_detached=lambda ready: None))
+    on(2026, 12, 25)
+    a = make({"pet": "Zip"})
+    a.call = lambda fn: fn()
+    app.run_tray(a)
+    items = {i.text: i for i in next(i for i in kept[0].items if i.text == "옷").submenu.items}
+    assert list(items) == ["자동", "안 입음", "산타", "루돌프", "새해"]
+    assert [n for n, i in items.items() if i.checked] == ["자동"]
+    assert [i.enabled for i in items.values()] == [True, True] + [a.has(n) for n in art.OUTFITS] and a.has("산타")
+    items["안 입음"](None)
+    assert [n for n, i in items.items() if i.checked] == ["안 입음"]

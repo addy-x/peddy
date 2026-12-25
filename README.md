@@ -52,6 +52,7 @@
 - **재주:** 캐릭터마다 하나씩 있습니다. 하마 Hugo는 근육 자랑, 덤벨 들기, 낮잠, 선글라스 쓰기 네 가지 중 하나를, 슬라임 Lime은 몸 늘이기, 미끄러지기, 구르기, 물구나무서기와 저글링 네 가지 중 하나를 보여 줍니다. 트레이 메뉴 `재주 부리기`로 시킬 수 있습니다.
 - **잠:** 가끔 졸고, 3분 동안 컴퓨터를 쓰지 않으면 잡니다. 트레이 메뉴 `재우기`로 재울 수도 있습니다.
 - **색과 모양:** 트레이 메뉴 `색`에서 고르거나 저절로 바뀌게 하고, `모양`에서 도트로 바꿉니다. 몸 색만 파스텔톤으로 바뀝니다. Inky에는 `치즈`와 `고등어` 무늬도 있습니다.
+- **옷:** 12월에는 산타와 루돌프 중 하나를 날마다 새로 골라 입고, 1월에는 새해 옷을 입습니다. 다른 달에는 원래 모습입니다. 트레이 메뉴 `옷`에서 직접 고르면 그달 동안 입고, 달이 바뀌면 `자동`으로 돌아갑니다. `안 입음`은 다시 바꿀 때까지 그대로입니다. 그 캐릭터에게 아직 없는 옷은 고를 수 없고, Hugo와 Lime은 옷이 없습니다.
 - **크기:** 트레이 메뉴 `크기`에서 1부터 3까지 고릅니다. 처음에는 1이고, 2는 1.5배, 3은 두 배입니다.
 - **숨기기:** 트레이 메뉴 `펫 보이기`를 끕니다. 전체 화면으로 쓰는 동안에는 저절로 숨습니다.
 
@@ -217,6 +218,12 @@ AI Battery에서는 `~/.claude`의 `jam-usage.json`, `claude-usage.json`, 연결
 ### 그림
 
 기본 캐릭터의 동작 그림은 Gemini가 그린 `design/pet-motion`의 원본으로 `packaging/make_pets.py`가 만듭니다. Maple, Yuzu, Inky, Coco의 원본은 걷는 모습과 색 등을 손본 것입니다. Hugo는 `design/pet-motion/hugo.png`의 그림 한 장을 관절 인형처럼 움직여 `packaging/make_hugo.py`가 만듭니다. Lime은 완성된 그림을 `peddy/pets`와 `peddy/frames`에 바로 넣은 것입니다. 처음 시안은 `design/pet-concepts`에 있습니다.
+
+옷을 입은 그림은 같은 원본에 Gemini가 옷을 입혀 다시 그린 것이고, `packaging/make_outfits.py`가 `peddy/frames/outfits`로 만듭니다. 원본은 커서 `winter-art` 브랜치의 `docs/winter-art/motion`에만 있습니다. Maple의 산타 옷만 그 위 폴더의 `maple-santa-motion.png`이고, `santa/maple.png`로 옮겨 놓고 실행합니다. 옷을 더하려면 `peddy/art.py`의 `OUTFITS`에 메뉴 이름, 폴더 이름, 입을 달을 한 줄 적고 그 폴더를 주어 실행합니다.
+
+```powershell
+.venv\Scripts\python.exe packaging\make_outfits.py ..\winter-art\docs\winter-art\motion
+```
 
 이 README의 그림은 앱의 그리기 코드에 예시 값을 넣어 만든 것입니다.
 

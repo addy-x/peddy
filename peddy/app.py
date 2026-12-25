@@ -15,7 +15,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from ctypes import wintypes
 from pathlib import Path
-from datetime import datetime
+from datetime import date, datetime
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -31,6 +31,7 @@ SHIFT_MS = 6000  # the colour that changes by itself: how often, and by how many
 SHIFT = 12
 PLAIN, SHIFTING = "원래 색", "저절로 바뀌기"
 COLOURS = (PLAIN, *figure.COLOURS, SHIFTING)
+BY_MONTH, BARE = "자동", "안 입음"      # in the menu of outfits, before those of art.OUTFITS
 
 log = logging.getLogger("peddy")
 
@@ -74,6 +75,8 @@ class App:
         self.sleeping = False     # put to bed in the tray menu
         self.shift = 0            # degrees the changing colour has gone
         self.hour = datetime.now().hour
+        self.worn = ""            # the key of the outfit the pet was last drawn in
+        self.day = date.today()
 
         self.read()
         self.apply_pet()
@@ -96,6 +99,7 @@ class App:
         try:
             self.read()
             self.strike(datetime.now())
+            self.change_clothes()
             self.tell()
             found = art.catalog()
             if found != self.pets:
@@ -177,6 +181,37 @@ class App:
     def hue(self) -> float | None:
         return self.shift if self.colour() == SHIFTING else figure.COLOURS.get(self.colour())
 
+    def wardrobe(self) -> str:
+        """What is picked in the menu of outfits. One picked by hand is for this month only; wearing none stays."""
+        name = self.settings.get("outfit")
+        if name == BARE or name in tuple(art.OUTFITS) and self.settings.get("outfit_month") == f"{date.today():%Y-%m}":
+            return name
+        return BY_MONTH
+
+    def pick_outfit(self, name: str) -> None:
+        self.settings.update(outfit=name, outfit_month=f"{date.today():%Y-%m}")
+        self.change_clothes()
+        self.save()
+
+    def has(self, outfit: str) -> bool:
+        """Whether there are drawings of the picked pet in this outfit."""
+        coat = art.coated(self.pets[self.pet_name()], self.colour())
+        return art.dressed(coat, outfit) is not coat
+
+    def dressed(self, pet: art.Pet) -> art.Pet:
+        """The pet as it is now: in its coat, and in the outfit picked or that of the month if there are drawings of it."""
+        pet, picked = art.coated(pet, self.colour()), self.wardrobe()
+        return art.dressed(pet, art.of_the_day(pet, date.today()) if picked == BY_MONTH else picked)
+
+    def change_clothes(self) -> None:
+        """When another outfit is picked, or a new day or month brings one."""
+        new, self.day = date.today() != self.day, date.today()
+        if self.pet and self.dressed(self.pet.pet).wears != self.worn:
+            self.pet.dress(self.pet.figure_in(self.hue()))
+            new = True
+        if new:
+            self.changed()      # the menu shows what is picked
+
     def dots(self) -> bool:
         return self.settings.get("style") == "dots"
 
@@ -219,11 +254,12 @@ class App:
         if self.colour() != SHIFTING or not shown or not shown.seen or shown.motion.asleep:
             return
         self.shift = (self.shift + SHIFT) % 360
-        hue, size = self.shift, self.size()
+        hue, size, worn = self.shift, self.size(), self.worn
 
         def prepare() -> None:
             made = shown.figure_in(hue)
-            self.call(lambda: self.pet is shown and self.colour() == SHIFTING and self.size() == size and shown.dress(made))
+            self.call(lambda: self.pet is shown and self.colour() == SHIFTING and self.size() == size
+                      and self.worn == worn and shown.dress(made))
         threading.Thread(target=prepare, daemon=True).start()
 
     def do_trick(self) -> None:
@@ -295,10 +331,10 @@ class App:
 # ---- tray --------------------------------------------------------------------------------------
 
 def tray_image(app: App):
-    """The picked pet in its colour, or the default one if its picture cannot be opened."""
+    """The picked pet in its colour and clothes, or the default one if its picture cannot be opened."""
     try:
         hue = None if app.colour() == SHIFTING else app.hue()
-        return figure.recolour(art.icon(art.coated(app.pets[app.pet_name()], app.colour()), 64), hue)
+        return figure.icon(app.dressed(app.pets[app.pet_name()]), 64, hue)
     except (OSError, ValueError, KeyError):
         return art.icon(art.catalog((art.BUILT_IN,))[art.DEFAULT], 64)
 
@@ -377,6 +413,11 @@ def run_tray(app: App):
         return pystray.MenuItem(name, lambda i, it: app.call(lambda: app.pick_colour(name)),
                                 checked=lambda it: app.colour() == name, radio=True)
 
+    def outfit_item(name: str):
+        return pystray.MenuItem(name, lambda i, it: app.call(lambda: app.pick_outfit(name)),
+                                checked=lambda it: app.wardrobe() == name, radio=True,
+                                enabled=lambda it: name in (BY_MONTH, BARE) or app.has(name))
+
     def style_item(text: str, name: str):
         return pystray.MenuItem(text, lambda i, it: app.call(lambda: app.pick_style(name)),
                                 checked=lambda it: app.dots() == (name == "dots"), radio=True)
@@ -399,6 +440,7 @@ def run_tray(app: App):
                          checked=lambda it: app.shown(), default=True),
         pystray.MenuItem("캐릭터", pystray.Menu(pet_items)),
         pystray.MenuItem("색", pystray.Menu(lambda: map(colour_item, app.colours()))),
+        pystray.MenuItem("옷", pystray.Menu(*map(outfit_item, (BY_MONTH, BARE, *art.OUTFITS)))),
         pystray.MenuItem("모양", pystray.Menu(style_item("부드럽게", "smooth"), style_item("도트", "dots"))),
         pystray.MenuItem("크기", pystray.Menu(*map(size_item, pet.GROWN))),
         pystray.MenuItem("펫 속도", pace_menu("pet_pace")),
