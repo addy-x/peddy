@@ -220,6 +220,8 @@ AI Battery에서는 `~/.claude`의 `jam-usage.json`, `claude-usage.json`, 연결
 
 이 README의 그림은 앱의 그리기 코드에 예시 값을 넣어 만든 것입니다.
 
+Gemini 웹에서 그림을 몇 장씩 뽑을 수 있는지와 시키는 요령은 [docs/image-making.md](docs/image-making.md)에 적어 둡니다.
+
 ## 라이선스
 
 Peddy는 [MIT License](LICENSE)입니다. (Copyright (c) 2026 ADER) 저작권 표시와 라이선스 글만 남기면 누구나 쓰고, 고치고, 나눠 줄 수 있습니다.
