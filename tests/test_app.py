@@ -322,6 +322,31 @@ def test_it_dresses_for_the_month(make, on):
     assert wears(a, "Echo") == "" and wears(a, "Hugo") == ""        # no drawings: as it is
 
 
+def test_an_outfit_for_some_days_goes_before_that_of_the_month(make, on, monkeypatch, tmp_path):
+    for key, name in (("autumn", "run-Pip"), ("pepero", "run-Pip"), ("autumn", "run-Coco")):
+        (tmp_path / key).mkdir(exist_ok=True)
+        (tmp_path / key / f"{name}.png").write_bytes(b"x")
+    monkeypatch.setattr(art, "CLOTHES", tmp_path)
+    a = make({"pet": "Pip"})
+    worn = {name: [] for name in ("Pip", "Coco", "Maple")}
+    for day in range(1, 31):
+        on(2027, 11, day)
+        for name, days in worn.items():
+            days.append(wears(a, name))
+    assert worn["Pip"] == ["autumn"] * 4 + ["pepero"] * 7 + ["autumn"] * 19
+    assert worn["Coco"] == ["autumn"] * 30 and worn["Maple"] == [""] * 30     # no drawings of it: that of the month, or none
+    on(2027, 11, 8)
+    a.pick_outfit(app.BARE)
+    assert wears(a) == ""                   # only without a pick
+    a.pick_outfit("단풍 목도리")
+    assert wears(a) == "autumn"
+    a.pick_outfit("빼빼로데이")
+    on(2027, 11, 20)
+    assert wears(a) == "pepero"             # picked by hand it stays for the month, like any other
+    on(2027, 12, 1)
+    assert a.wardrobe() == app.BY_MONTH
+
+
 def test_a_pet_without_drawings_in_an_outfit_wears_another_or_none(make, on):
     a = make()
     for day in range(1, 32):
@@ -405,7 +430,7 @@ def test_the_menu_of_outfits(make, on, monkeypatch):
     a.call = lambda fn: fn()
     app.run_tray(a)
     items = {i.text: i for i in next(i for i in kept[0].items if i.text == "옷").submenu.items}
-    assert list(items) == ["자동", "안 입음", *art.OUTFITS] and len(items) == 15
+    assert list(items) == ["자동", "안 입음", *art.OUTFITS] and len(items) == 16
     assert [n for n, i in items.items() if i.checked] == ["자동"]
     assert [i.enabled for i in items.values()] == [True, True] + [a.has(n) for n in art.OUTFITS] and a.has("산타") and not a.has("설날 한복")
     items["안 입음"](None)

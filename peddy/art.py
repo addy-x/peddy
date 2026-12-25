@@ -58,6 +58,7 @@ def coated(pet: Pet, colour: str) -> Pet:
 class Outfit:
     key: str        # its folder in CLOTHES
     month: int      # when it is worn without being picked
+    days: tuple[int, int] | None = None     # only from this day to that one, and then before one for the whole month
 
 
 # name in the menu -> outfit, made by packaging/make_outfits.py. Of several in one month another one is worn each day
@@ -65,6 +66,7 @@ OUTFITS = {
     "새해": Outfit("newyear", 1), "설날 한복": Outfit("hanbok", 2), "병아리 책가방": Outfit("school", 3), "벚꽃": Outfit("blossom", 4),
     "카네이션": Outfit("carnation", 5), "우비": Outfit("rain", 6), "물놀이": Outfit("beach", 7), "수박 모자": Outfit("summer", 8),
     "추석 한복": Outfit("chuseok", 9), "핼러윈": Outfit("halloween", 10), "단풍 목도리": Outfit("autumn", 11),
+    "빼빼로데이": Outfit("pepero", 11, (5, 11)),
     "산타": Outfit("santa", 12), "루돌프": Outfit("rudolph", 12)}
 CLOTHES = Path(__file__).parent / "frames" / "outfits"
 
@@ -78,8 +80,9 @@ def dressed(pet: Pet, name: str | None) -> Pet:
 
 
 def of_the_day(pet: Pet, day: date) -> str | None:
-    """The outfit for this month. The date alone draws one of several, so it is the same all day, also after a restart."""
-    names = [n for n, o in OUTFITS.items() if o.month == day.month and dressed(pet, n) is not pet]
+    """The outfit for this day, or else for this month. The date alone draws one of several, so it is the same all day, also after a restart."""
+    ours = [n for n, o in OUTFITS.items() if o.month == day.month and dressed(pet, n) is not pet]
+    names = [n for n in ours if (d := OUTFITS[n].days) and d[0] <= day.day <= d[1]] or [n for n in ours if not OUTFITS[n].days]
     return random.Random(day.isoformat()).choice(names) if names else None
 
 
