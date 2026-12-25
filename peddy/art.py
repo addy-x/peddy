@@ -61,7 +61,11 @@ class Outfit:
 
 
 # name in the menu -> outfit, made by packaging/make_outfits.py. Of several in one month another one is worn each day
-OUTFITS = {"산타": Outfit("santa", 12), "루돌프": Outfit("rudolph", 12), "새해": Outfit("newyear", 1)}
+OUTFITS = {
+    "새해": Outfit("newyear", 1), "설날 한복": Outfit("hanbok", 2), "병아리 책가방": Outfit("school", 3), "벚꽃": Outfit("blossom", 4),
+    "카네이션": Outfit("carnation", 5), "우비": Outfit("rain", 6), "물놀이": Outfit("beach", 7), "수박 모자": Outfit("summer", 8),
+    "추석 한복": Outfit("chuseok", 9), "핼러윈": Outfit("halloween", 10), "단풍 목도리": Outfit("autumn", 11),
+    "산타": Outfit("santa", 12), "루돌프": Outfit("rudolph", 12)}
 CLOTHES = Path(__file__).parent / "frames" / "outfits"
 
 

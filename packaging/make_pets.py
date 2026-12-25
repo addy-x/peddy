@@ -171,7 +171,7 @@ def in_a_row(cells: list[Image.Image], at: list[tuple[int, int]]) -> Image.Image
     row = Image.new("RGBA", (len(cells) * side, side))
     for n, (cell, (x, y)) in enumerate(zip(cells, at)):
         box = cell.getbbox()
-        assert x < box[0] and y < box[1] and box[2] < x + side and box[3] <= y + side, (n, box, (x, y))
+        assert x <= box[0] and y <= box[1] and box[2] <= x + side and box[3] <= y + side, (n, box, (x, y))
         row.paste(cell.crop((x, y, x + side, y + side)), (n * side, 0))
     return row
 

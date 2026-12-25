@@ -313,8 +313,13 @@ def test_it_dresses_for_the_month(make, on):
     assert set(december) == {"santa", "rudolph"} and 8 <= december.count("santa") <= 23
     on(2027, 1, 1)
     assert wears(a) == "newyear" and a.wardrobe() == app.BY_MONTH
+    months = []
+    for month in range(1, 12):
+        on(2027, month, 1)
+        months.append(wears(a))
+    assert months == ["newyear", "hanbok", "school", "blossom", "carnation", "rain", "beach", "summer", "chuseok", "halloween", "autumn"]
     on(2027, 2, 1)
-    assert wears(a) == ""
+    assert wears(a, "Echo") == "" and wears(a, "Hugo") == ""        # no drawings: as it is
 
 
 def test_a_pet_without_drawings_in_an_outfit_wears_another_or_none(make, on):
@@ -342,7 +347,7 @@ def test_an_outfit_picked_by_hand_is_for_the_month_and_none_stays(make, on):
     a.pick_outfit("산타")
     assert wears(a) == "santa"
     on(2027, 2, 1)
-    assert wears(a) == ""
+    assert wears(a) == "hanbok"
     a.pick_outfit(app.BARE)
     on(2027, 12, 3)
     assert a.wardrobe() == app.BARE and wears(a) == ""
@@ -396,12 +401,12 @@ def test_the_menu_of_outfits(make, on, monkeypatch):
     kept = []
     monkeypatch.setattr(app, "tray_icon", lambda a, name, image, title, menu: kept.append(menu) or SimpleNamespace(run_detached=lambda ready: None))
     on(2026, 12, 25)
-    a = make({"pet": "Zip"})
+    a = make({"pet": "Echo"})
     a.call = lambda fn: fn()
     app.run_tray(a)
     items = {i.text: i for i in next(i for i in kept[0].items if i.text == "옷").submenu.items}
-    assert list(items) == ["자동", "안 입음", "산타", "루돌프", "새해"]
+    assert list(items) == ["자동", "안 입음", *art.OUTFITS] and len(items) == 15
     assert [n for n, i in items.items() if i.checked] == ["자동"]
-    assert [i.enabled for i in items.values()] == [True, True] + [a.has(n) for n in art.OUTFITS] and a.has("산타")
+    assert [i.enabled for i in items.values()] == [True, True] + [a.has(n) for n in art.OUTFITS] and a.has("산타") and not a.has("설날 한복")
     items["안 입음"](None)
     assert [n for n, i in items.items() if i.checked] == ["안 입음"]
