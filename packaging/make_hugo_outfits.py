@@ -18,6 +18,8 @@ from make_outfits import bright, cut_clothes, nudged, without_star
 from peddy import art
 
 SIDE, SCALE, MIDDLE, GROUND = 1024, 2.6, 512, 974      # of a drawing in the sheet: its size, pixels for one of Hugo's source, where it stands
+BEHIND = {"school", "blossom", "halloween", "carnation"}      # something hangs behind it: a bag, a cape, balloons
+WAIST, FAR = 296, 46                                   # from there on trousers belong to the legs; how far the other leg is from the near one
 OUT = dict(n=(40, 222), f=(302, 222))                  # the hands with the arms out
 K = h.K
 h.SHOW = 64          # drawings of a trick: fewer than without clothes, to keep the app small
@@ -27,7 +29,7 @@ BARE = {n: getattr(h, n) for n in ("head", "torso", "leg", "fleg", "skin", "BL",
 def undress() -> None:
     for n, v in BARE.items():
         setattr(h, n, v)
-    for things in (h.SLEEVE, h.ONHEAD, h.HEM, h.FRONT):
+    for things in (h.SLEEVE, h.ONHEAD, h.HEM, h.BACK, h.FRONT):
         things.clear()
 
 
@@ -105,16 +107,20 @@ def along(img: Image.Image, mask: Image.Image, shoulder: tuple, hand: tuple, ben
             wide += t / 2
         r = h.mix(15, 13, k / 60) + 2.3
         out.append([cols[len(cols) * 3 // 5], min(7.0, max(0.0, wide - r - .7)), sum(on[p] > 128 for p in line) > len(line) / 2])
-    return [(c, w if is_cloth else 0, is_cloth) for c, w, is_cloth in out]
+    shoulder = max((o[0] for o in out[8:21]), key=sum)
+    for k in range(12):                       # it has the colour of the sleeve there, not of what lies on it
+        out[k][0], out[k][2] = shoulder, out[12][2]
+    return [(c if is_cloth else None, w if is_cloth else 0, is_cloth) for c, w, is_cloth in out]
 
 
 class Wear:
     """The parts of an outfit, and the same parts in white where they are cloth and in black where they are Hugo."""
 
     def __init__(self, path: Path) -> None:
+        key = path.parent.name.split("-")[-1]
         sheet = cut_clothes(without_star(Image.open(path).convert("RGB")), 0)
         sheet = sheet.resize((2 * SIDE,) * 2, Image.LANCZOS)      # smaller where two outfits were drawn at once
-        body, head, front = (sheet.crop((x * SIDE, y * SIDE, (x + 1) * SIDE, (y + 1) * SIDE)) for x, y in ((0, 0), (1, 0), (0, 1)))
+        body, head, front, standing = (sheet.crop((x * SIDE, y * SIDE, (x + 1) * SIDE, (y + 1) * SIDE)) for x, y in ((0, 0), (1, 0), (0, 1), (1, 1)))
         plain = h.doll(OUT)
         body = nudged(as_source(body), plain)
         above = 30
@@ -122,39 +128,33 @@ class Wear:
         tall.paste(plain, (0, above * K))
         head = nudged(as_source(head, above), tall)
         on = changed(body, plain)
-        hat = changed(head, tall)
-        keep = Image.new("L", hat.size)
-        ImageDraw.Draw(keep).polygon([(v * K, (w + above) * K) for v, w in ((40, -30), (300, -30), (300, 160), (262, 196), (236, 246), (110, 246), (84, 196), (40, 160))], fill=255)
-        hat = ImageChops.multiply(hat, keep)
-        body_part = Image.new("L", hat.size)              # Gemini drew the bare body a little differently: that is no beard
-        ImageDraw.Draw(body_part).rectangle((0, (187 + above) * K, hat.width, hat.height), fill=255)
-        bare = ImageChops.multiply(ImageChops.multiply(hide(head), body_part).filter(ImageFilter.MaxFilter(9)), body_part)
-        hat = ImageChops.subtract(hat, bare)
-        hat = ImageChops.multiply(hat, hat.filter(ImageFilter.MinFilter(11)).filter(ImageFilter.MaxFilter(19)))      # nor are loose lines
-        self.hat = low(only(head, hat), above)
-        arms = Image.new("RGBA", plain.size)
-        h.limb(arms, h.SHN, OUT["n"], 1, h.BL)
-        h.limb(arms, h.SHF, OUT["f"], -1, h.DK)
-        arms = bright(arms.getchannel("A"), 60).filter(ImageFilter.MaxFilter(2 * 7 * K + 1))
-        ImageDraw.Draw(arms).rectangle((119 * K, 0, 222 * K, arms.height), fill=0)
-        far = bright(h.torso.getchannel("A"), 200)            # its far shoulder is before the arm
-        ImageDraw.Draw(far).rectangle((0, 0, 221 * K, far.height), fill=0)
-        arms = ImageChops.subtract(arms, far)
+        self.hat = low(only(head, self.on_head(head, changed(head, tall), above)), above)
+        belly = bright(h.torso.getchannel("A"), 200)
+        arms = ImageChops.subtract(self.arms(plain.size, OUT, 7, 9), self.box(plain.size, 119, 0, 222, 400))
+        arms = ImageChops.lighter(arms, self.box(plain.size, 119, 172, 129, 201))      # the line over the sleeve
+        arms = ImageChops.subtract(arms, ImageChops.multiply(belly, self.box(plain.size, 222, 0, 336, 400)))      # its far shoulder is before the arm
         cloth = ImageChops.subtract(on, hide(body).filter(ImageFilter.MedianFilter(5)))       # its hands are drawn a little differently too
         self.sleeves = dict(near=along(body, cloth, h.SHN, OUT["n"], 1), far=along(body, cloth, h.SHF, OUT["f"], -1))
-        legs = Image.new("L", plain.size)
-        ImageDraw.Draw(legs).polygon([(v * K, w * K) for v, w in ((104, 300), (240, 296), (240, 360), (104, 360))], fill=255)
-        legs = ImageChops.subtract(legs, bright(h.torso.getchannel("A"), 60).filter(ImageFilter.MaxFilter(3)))     # the belly hangs over them
-        rest = ImageChops.subtract(ImageChops.subtract(on, arms), legs)
+        below = self.box(plain.size, 0, WAIST, 336, 378)
+        rest = ImageChops.subtract(ImageChops.subtract(on, arms), below)
         rest = ImageChops.multiply(rest, rest.filter(ImageFilter.MinFilter(7)).filter(ImageFilter.MaxFilter(13)))    # no loose dots
+        self.back = None
+        if key in BEHIND:
+            beside = ImageChops.invert(belly.filter(ImageFilter.MaxFilter(2 * 6 * K + 1)))
+            self.back = self.behind(body, on, arms, beside, nudged(as_source(standing), h.doll({})), key)
+            rest = ImageChops.subtract(rest, beside)
         self.torso = h.torso.copy()
+        self.torso.putalpha(ImageChops.subtract(h.torso.getchannel("A"), ImageChops.multiply(below, on)))      # trousers go round each leg
+        gap = ImageChops.subtract(ImageChops.multiply(ImageChops.multiply(belly.filter(ImageFilter.MinFilter(11)), arms), self.box(plain.size, 100, 196, 130, 262)), rest)
+        smear = body.crop((131 * K, 0, 131 * K + 1, body.height)).resize(body.size)          # the shirt goes on under the near arm
+        gap = ImageChops.multiply(gap, on.crop((131 * K, 0, 131 * K + 1, body.height)).resize(body.size))
+        self.torso.paste(smear, mask=gap)
         self.torso.alpha_composite(only(body, rest))
-        above_hip = Image.new("L", plain.size)
-        ImageDraw.Draw(above_hip).rectangle((0, 0, plain.width, 296 * K), fill=255)
-        self.hem = only(body, ImageChops.multiply(rest, above_hip))
-        colour = body.getpixel((145 * K, 300 * K))[:3] if on.getpixel((145 * K, 300 * K)) else h.near
-        self.leg = h.make_leg(body, colour, True, ((106, 296), (122, 293), (172, 297), (171.5, 320), (171, 343), (175, 347), (175, 358), (106, 358)))
-        self.on, self.rest, self.colour = on, rest, colour
+        self.rest = ImageChops.lighter(rest, gap)
+        self.hem = only(body, rest)
+        self.legs = [self.leg(body, on, near, key in BEHIND) for near in (True, False)]
+        self.seat = Image.new("RGBA", plain.size)              # seen between the legs when they part
+        ImageDraw.Draw(self.seat).ellipse([v * K for v in (145, 272, 199, 305)], fill=(*body.getpixel((186 * K, (WAIST + 2) * K))[:3], 255), outline=(*h.INK, 255), width=4 * K)
         f = 237 / 291 / SCALE
         small = front.convert("RGBa").resize((round(SIDE * f),) * 2, Image.LANCZOS).convert("RGBA")
         self.front = Image.new("RGBA", (340, 340))
@@ -169,22 +169,118 @@ class Wear:
                 out.paste((255, 255, 255, 255), mask=white)
             out.putalpha(img.getchannel("A"))
             return out
-        everywhere = Image.new("L", self.hat.size, 255)
-        h.torso, h.leg = paint(self.torso, self.rest), paint(self.leg, self.leg_cloth())
-        h.fleg = h.leg if mask else h.dark(self.leg)
+        everywhere = Image.new("L", self.torso.size, 255)
+        h.torso = paint(self.torso, self.rest)
+        h.leg, h.fleg = (paint(*leg) for leg in self.legs)
+        h.BACK[:] = [paint(i, everywhere) for i in (self.back, self.seat) if i]
         h.HEM[:], h.ONHEAD[:] = [paint(self.hem, everywhere)], [paint(self.hat, everywhere)]
-        tone = lambda c, on: ((255,) * 3 if on else (0,) * 3) if mask else c
+        tone = lambda c, on: (255,) * 3 if mask and on else c
         for side, places in self.sleeves.items():
             h.SLEEVE[side] = [(tone(c, on), w) for c, w, on in places]
         h.FRONT[:] = [paint(self.front, self.front_cloth())]
         if mask:
             h.head, h.skin, h.BL, h.DK, h.INK = paint(h.head, None), (0, 0, 0), (0, 0, 0), (1, 1, 1), (0, 0, 0)
 
-    def leg_cloth(self) -> Image.Image:
-        hip = Image.new("L", self.on.size)
-        if self.colour != h.near:
-            ImageDraw.Draw(hip).ellipse([v * K for v in (122, 275, 173, 320)], fill=255)
-        return ImageChops.lighter(self.on, hip)
+    @staticmethod
+    def box(size: tuple[int, int], *corners: float) -> Image.Image:
+        out = Image.new("L", size)
+        ImageDraw.Draw(out).rectangle([v * K for v in corners], fill=255)
+        return out
+
+    @staticmethod
+    def arms(size: tuple[int, int], hands: dict, around: int, under: int) -> Image.Image:
+        """Where the arms are, with the sleeves that hang from them."""
+        img = Image.new("RGBA", size)
+        h.limb(img, h.SHN, hands["n"], 1, h.BL)
+        h.limb(img, h.SHF, hands["f"], -1, h.DK)
+        out = bright(img.getchannel("A"), 60).filter(ImageFilter.MaxFilter(2 * around * K + 1))
+        return ImageChops.lighter(out, ImageChops.offset(out, 0, under * K))
+
+    @staticmethod
+    def on_head(head: Image.Image, on: Image.Image, above: int) -> Image.Image:
+        """What it wears on its head, without what Gemini drew a little differently."""
+        keep = Image.new("L", on.size)
+        ImageDraw.Draw(keep).polygon([(v * K, (w + above) * K) for v, w in ((40, -30), (300, -30), (300, 160), (262, 196), (236, 246), (110, 246), (84, 196), (40, 160))], fill=255)
+        body = Wear.box(on.size, 0, 187 + above, 336, 500)               # its bare body is no beard
+        for sides in ((0, 170 + above, 122, 200 + above), (222, 170 + above, 336, 200 + above)):
+            body = ImageChops.lighter(body, Wear.box(on.size, *sides))
+        bare = ImageChops.multiply(ImageChops.multiply(hide(head), body).filter(ImageFilter.MaxFilter(9)), body)
+        eyes = ImageChops.lighter(Wear.box(on.size, 140, 90 + above, 182, 124 + above), Wear.box(on.size, 188, 90 + above, 224, 112 + above))
+        r, g, b = head.convert("RGB").split()
+        pale = ImageChops.subtract(ImageChops.lighter(ImageChops.lighter(r, g), b), ImageChops.darker(ImageChops.darker(r, g), b)).point(lambda v: 255 * (v < 70))
+        on = ImageChops.subtract(ImageChops.subtract(ImageChops.multiply(on, keep), bare), ImageChops.multiply(eyes, pale))
+        return ImageChops.multiply(on, on.filter(ImageFilter.MinFilter(11)).filter(ImageFilter.MaxFilter(19)))      # nor are loose lines
+
+    @staticmethod
+    def leg(body: Image.Image, on: Image.Image, near: bool, narrow: bool) -> tuple[Image.Image, Image.Image]:
+        """A leg with its trousers and shoe, and where they are. It has a round top, so that nothing opens when it swings."""
+        split, joint, way = 173, h.HIP if near else (h.HIP[0] + FAR, h.HIP[1]), -1 if near else 1
+        edge = (106, 234) if narrow else (60, 280)          # without the cape beside it
+        side = Wear.box(body.size, edge[0], WAIST, split, 378) if near else Wear.box(body.size, split, WAIST, edge[1], 378)
+        cut, cloth = only(body, side), ImageChops.multiply(on, side)
+        if near:                                        # the toes of the other foot
+            cut.paste((0, 0, 0, 0), (round(172.3 * K), 340 * K, body.width, body.height))
+        y = (WAIST + 3) * K
+        row = cut.getchannel("A").crop((0, y, body.width, y + 1)).getbbox()
+        reach = max(23, way * ((row[0] if near else row[2]) / K - joint[0])) if row else 23
+        size = [v * K for v in (joint[0] - reach, joint[1] - reach, joint[0] + reach, joint[1] + reach)]
+        colour = body.getpixel((round((joint[0] + way * reach * .45) * K), y + 2 * K))[:3]
+        dressed = on.getpixel((round((joint[0] + way * reach * .45) * K), y + 2 * K)) > 0
+        top, where = Image.new("RGBA", body.size), Image.new("L", body.size)
+        d = ImageDraw.Draw(top)
+        d.ellipse(size, fill=(*h.INK, 255))
+        d.ellipse([v + w for v, w in zip(size, (4 * K, 4 * K, -4 * K, -4 * K))], fill=(*colour, 255))
+        d.rectangle((joint[0] * K, 0, body.width, body.height) if near else (0, 0, joint[0] * K, body.height), fill=0)
+        inner = min(reach, 26)
+        d.ellipse([v * K for v in (joint[0] - inner, joint[1] - inner, joint[0] + inner, joint[1] + inner)], fill=(*colour, 255))
+        d.rectangle((0, 0, body.width, 266 * K), fill=0)
+        d.rectangle((0, (WAIST + 1) * K, body.width, body.height), fill=0)
+        if dressed:
+            where = bright(top.getchannel("A"), 60)
+        top.alpha_composite(cut)
+        cloth = ImageChops.lighter(cloth, where)
+        return (top, cloth) if near else (ImageChops.offset(top, -FAR * K, 0), ImageChops.offset(cloth, -FAR * K, 0))
+
+    @staticmethod
+    def behind(body: Image.Image, on: Image.Image, arms: Image.Image, beside: Image.Image, standing: Image.Image, key: str) -> Image.Image:
+        """A cape, a bag or balloons, out of both drawings from the side: the arms hide other parts in each."""
+        if key == "carnation":
+            place = Wear.box(body.size, 0, 30, 118, 262)
+        else:
+            place = ImageChops.subtract(Wear.box(body.size, 0, 184, 170, 340), Wear.box(body.size, 106, 262, 170, 340))
+        place = ImageChops.multiply(place, beside)
+        there = ImageChops.subtract(changed(standing, h.doll({})), Wear.arms(body.size, {n: h.BASE[n] for n in ("n", "f")}, 4, 0))
+        close = Wear.arms(body.size, {n: h.BASE[n] for n in ("n", "f")}, 10, 0)
+        skin = ImageChops.lighter(hide(standing), ImageChops.multiply(close, hide(standing).filter(ImageFilter.MaxFilter(11)))) if key != "carnation" else ImageChops.multiply(close, hide(standing))
+        out = only(standing, ImageChops.multiply(ImageChops.subtract(there, skin), place))
+        if key == "carnation":
+            return out
+        legs = Wear.box(body.size, 106, 262, 233, 340)
+        other = only(body, ImageChops.multiply(ImageChops.multiply(ImageChops.subtract(on, arms), beside), ImageChops.subtract(ImageChops.lighter(place, Wear.box(body.size, 210, 184, 336, 340)), legs)))
+        small = tuple(v // 4 for v in body.size)                 # what the near arm hides has the most common colour
+        solid = ImageChops.lighter(bright(out.getchannel("A"), 60), ImageChops.invert(beside)).resize(small)
+        solid = solid.filter(ImageFilter.MaxFilter(25)).filter(ImageFilter.MinFilter(25)).resize(body.size).point(lambda v: 255 * (v > 127))
+        solid = ImageChops.multiply(solid, ImageChops.multiply(place, Wear.box(body.size, 60, 188, 134, 309)))
+        colour = max(c for c in other.quantize(16).convert("RGBA").getcolors() if c[1][3] > 200 and sum(c[1][:3]) > 150)[1]
+        full = Image.new("RGBA", body.size)
+        full.paste(colour, mask=solid)
+        d = ImageDraw.Draw(full)
+        if key == "school":
+            d.line([v * K for v in (86, 283, 112, 283)], fill=(91, 24, 30, 255), width=4 * K)
+        else:                                                    # a cape is behind the whole body
+            d.rectangle([v * K for v in (108, 200, 228, 300)], fill=colour)
+        full.alpha_composite(out)
+        far = other.crop((body.width // 2, 0, body.width, body.height)).getchannel("A")
+        far = bright(far, 128).filter(ImageFilter.MinFilter(5)).getbbox()
+        if key != "school" and far and far[3] - far[1] > 20 * K:                     # the far side: up to the shoulder, where the arm hides it
+            y = far[1] + 4 * K
+            row = other.getchannel("A").crop((body.width // 2, y, body.width, y + 1)).point(lambda v: 255 * (v > 128)).getbbox()
+            x = body.width // 2 + row[2]
+            d.polygon([(214 * K, 194 * K), (222 * K, 194 * K), (x - K, y), (214 * K, y)], fill=colour)
+            edge = min((other.getpixel((x - n, y + K)) for n in range(2, 5 * K)), key=lambda c: sum(c[:3]) + (999 if c[3] < 200 else 0))
+            d.line([(222 * K, 194 * K), (x - 3, y)], fill=edge, width=3 * K)
+            full.alpha_composite(only(other, Wear.box(body.size, 210, 184, 336, 340)))
+        return full
 
     def front_cloth(self) -> Image.Image:
         plain = h.seen_from_front(301 - h.cell(h.doll({})).getbbox()[1])

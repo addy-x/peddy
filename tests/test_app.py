@@ -428,7 +428,7 @@ def test_the_window_draws_the_outfit(make, on, monkeypatch):
     assert app.tray_image(a).tobytes() != before
 
 
-def test_the_menu_of_outfits(make, on, monkeypatch):
+def test_the_menu_of_outfits(make, on, monkeypatch, tmp_path):
     """Built as in run_tray, with a tray that only keeps its menu."""
     pystray = pytest.importorskip("pystray", exc_type=ImportError)
     kept = []

@@ -45,20 +45,12 @@ belly=belly.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1))
 torso.alpha_composite(part(mask([(140,176),(208,176),(206,196),(190,203),(165,204),(146,197)],True,1.5)))
 head=part(mask([(92,22),(236,22),(266,105),(246,160),(228,174),(212,183),(190,188),(165,189.5),(143,186.5),(126,181),(98,165)],False,.5))
 HIP,FHIP,NECK,G=(144,284),(198,284),(168,186),351
-def make_leg(img,colour,dressed,pts):
+def make_leg(img,colour,pts):
     """The leg nearest to us out of a drawing, with a round top so that the joint does not show."""
     leg=Image.new("RGBA",src.size); hp=Image.new("L",src.size); ImageDraw.Draw(hp).ellipse([v*K for v in (124.5,277,170.5,318)],fill=255); leg.paste((*colour,255),mask=hp.filter(ImageFilter.GaussianBlur(1)))
-    cut=part(mask(pts,False,.5),img)
-    if dressed:                                               # trousers are wider: they stay round when the leg swings to the front
-        y=round(HIP[1]+13); a=cut.getchannel("A").crop((0,y*K,172*K,y*K+1)).getbbox(); R=HIP[0]-a[0]/K if a else 0
-        if R>23:
-            rim=Image.new("RGBA",src.size); d=ImageDraw.Draw(rim)
-            d.ellipse([v*K for v in (HIP[0]-R,HIP[1]-R,HIP[0]+R,HIP[1]+R)],fill=(*INK,255)); d.ellipse([v*K for v in (HIP[0]-R+4,HIP[1]-R+4,HIP[0]+R-4,HIP[1]+R-4)],fill=(*colour,255))
-            rim.paste((0,0,0,0),(0,(y+1)*K,W*K,H*K)); rim.paste((0,0,0,0),(172*K,0,W*K,H*K)); leg.alpha_composite(rim)
-    leg.alpha_composite(cut)
-    if dressed: return leg
+    leg.alpha_composite(part(mask(pts,False,.5),img))
     ImageDraw.Draw(leg).line([v*K for v in (172,303,172.3,325,173.2,343)],fill=INK,width=round(4.2*K),joint='curve'); return leg
-leg=make_leg(src,near,False,[(112,296),(122,293),(172,297),(171.5,320),(171,343),(175,347),(175,356),(112,356)])
+leg=make_leg(src,near,[(112,296),(122,293),(172,297),(171.5,320),(171,343),(175,347),(175,356),(112,356)])
 # the far leg: the same one, darker
 dark=lambda im,f=.80:Image.merge("RGBA",(*ImageEnhance.Brightness(im.convert("RGB")).enhance(f).split(),im.getchannel("A")))
 fleg=dark(leg)
@@ -81,21 +73,27 @@ def middle(a,h,bend,L1=45,L2=43):
     """61 places along the middle of an arm: a rubbery bend instead of a corner."""
     e=elbow(a,h,bend,L1,L2); m=[e[i]*1.45-(a[i]+h[i])*.225 for i in (0,1)]
     return [tuple((1-u)**2*a[i]+2*u*(1-u)*m[i]+u*u*h[i] for i in (0,1)) for u in (k/60 for k in range(61))]
-SLEEVE,ONHEAD,HEM,FRONT={},[],[],[]     # clothes, by make_hugo_outfits.py: colour and how much wider along each arm; a hat; what hangs over the legs; seen from the front
+SLEEVE,ONHEAD,HEM,BACK,FRONT={},[],[],[],[]     # clothes, by make_hugo_outfits.py: colour and how much wider along each arm; a hat; what hangs over the legs; a cape or a bag behind it; seen from the front
+def behind(im,deg,dx,dy):
+    """A cape, a bag or balloons, never below the ground."""
+    for back in BACK:
+        lay=moved(back,(168,300),deg,1,dx,dy); lay.paste((0,0,0,0),(0,round((G+1.5)*K),W*K,H*K)); im.alpha_composite(lay)
 def limb(im,a,h,bend,col,bulge=0,joint=True,L1=45,L2=43):
     """Upper arm and forearm from the shoulder to the hand; `bend` says to which side the elbow goes."""
-    sleeve=SLEEVE.get("far" if col==DK else "near")
+    sleeve=SLEEVE.get("far" if col==DK or a[0]>170 else "near")
+    if sleeve: sleeve=[(c or col,w) for c,w in sleeve]
     e=elbow(a,h,bend,L1,L2)
     lay=Image.new("RGBA",im.size); d=ImageDraw.Draw(lay)
     def blobs(g,fill):
         for k,(x,y) in enumerate(middle(a,h,bend,L1,L2)):
             u=k/60; r=mix(15,13,u)+g+(sleeve[k][1] if sleeve else 0); d.ellipse([v*K for v in (x-r,y-r,x+r,y+r)],fill=(*sleeve[k][0],255) if sleeve and g<0 else fill)
-        if bulge: x,y,r=mix(a[0],e[0],.55),mix(a[1],e[1],.55)-6*bulge,13+3*bulge+g; d.ellipse([v*K for v in (x-r,y-r,x+r,y+r)],fill=(*sleeve[int(.45*60)][0],255) if sleeve and g<0 else fill)
+        if bulge: x,y,r=mix(a[0],e[0],.55),mix(a[1],e[1],.55)-6*bulge,13+3*bulge+g; d.ellipse([v*K for v in (x-r,y-r,x+r,y+r)],fill=(*sleeve[0][0],255) if sleeve and g<0 else fill)
     blobs(2.3,(*INK,255)); blobs(-2.3,(*col,255))
     ang=math.atan2(h[1]-e[1],h[0]-e[0])
     for w in (-.55,.05,.6):                                   # fingers
         x,y=h[0]+11*math.cos(ang+w),h[1]+11*math.sin(ang+w); d.line([v*K for v in (h[0]+6*math.cos(ang+w),h[1]+6*math.sin(ang+w),x,y)],fill=INK,width=round(2*K))
-    if joint: d.ellipse([v*K for v in (a[0]-12.4,a[1]-(18 if h[1]<a[1]-30 else 12.4),a[0]+19 if col==BL and a[0]<170 else a[0]+12.4,a[1]+13.5)],fill=(*(sleeve[0][0] if sleeve else col),255))
+    more=3 if sleeve and a[0]<170 else 0
+    if joint: d.ellipse([v*K for v in (a[0]-12.4-more,a[1]-more-(18 if h[1]<a[1]-30 else 12.4),a[0]+19 if col==BL and a[0]<170 else a[0]+12.4,a[1]+13.5)],fill=(*(sleeve[0][0] if sleeve else col),255))
     im.alpha_composite(lay)
 mix=lambda a,b,t:a+(b-a)*t
 def bell(im,x,y,turn=0):
@@ -126,6 +124,7 @@ BASE=dict(n=(107,286),f=(238,284),bn=1,bf=-1,c=0,roll=0,hr=0,hy=0,lid=0,yawn=0,o
 def doll(k):
     k={**BASE,**k}; im=Image.new("RGBA",src.size); c=k["c"]; sy=1-c/67; T=lambda p:(p[0]+k["x"],p[1]+c)
     n,f=T(k["n"]),T(k["f"]); wide=c*.22
+    behind(im,k["roll"],k["x"]*.7,c)
     def arm_f(): limb(im,T(SHF),f,k["bf"],DK if not k["front"] else tuple(round(v*.95) for v in BL),k["bulge"],joint=k["front"]>0)
     if not k["front"]: arm_f()
     im.alpha_composite(moved(fleg,(144,284),k["lf"],sy,FHIP[0]-HIP[0]-8+wide,c)); im.alpha_composite(moved(torso,(168,300),k["roll"],1,k["x"]*.7,c))
@@ -162,11 +161,19 @@ def lying(t):
     """Falls gently on its back and snoozes with a hand on its belly; `t` 0 to 1."""
     e=min(1,t/.3); e=e*e*(3-2*e); br=math.sin(2*math.pi*(t-.3)/.35) if t>.3 else 0
     k=play(YAWN,1); k.update(c=mix(42,6,e),hr=mix(-9,4,e),x=mix(12,0,e),n=(mix(118,150,e),mix(280,250+br*1.5,e)),f=(mix(236,232,e),mix(278,282,e)))
-    im=doll(k); big=Image.new("RGBA",(1400,1400)); big.paste(im,(700-168*K,700-300*K))
-    r=big.rotate(84*e,Image.BICUBIC,center=(700,700)); s=237/291/K; r=r.resize((round(1400*s),)*2,Image.LANCZOS)
-    b=r.getbbox(); o=Image.new("RGBA",(340,340)); cx=mix(170-0,170,e); w=r.crop(b)
+    s=237/291/K
+    def turned(im):
+        big=Image.new("RGBA",(1400,1400)); big.paste(im,(700-168*K,700-300*K))
+        return big.rotate(84*e,Image.BICUBIC,center=(700,700)).resize((round(1400*s),)*2,Image.LANCZOS)
+    r=turned(doll(k)); b=r.getbbox(); left=lambda w:round(mix(b[0]-700*s+170,170-w/2,e))
+    if BACK:                                                  # it lies on the ground and not on its cape or bag
+        kept=BACK[:]; BACK.clear(); b=turned(doll(k)).getbbox(); BACK[:]=kept
+        if b[3]<r.height: r.paste((0,0,0,0),(0,b[3],r.width,r.height))
+        whole=r.getbbox()
+    else: whole=b
+    o=Image.new("RGBA",(340,340)); x=left(b[2]-b[0])+whole[0]-b[0]; w=r.crop((whole[0],whole[1],whole[2],b[3]))
     if e>.99: w=w.resize((w.width,round(w.height*(1+.018*br))),Image.LANCZOS)
-    left=round(mix(b[0]-700*s+170,170-w.width/2,e)); o.paste(w,(left,304-w.height)); return o
+    o.alpha_composite(w.crop((max(0,-x),0,w.width,w.height)),(max(0,x),304-w.height)); return o
 def nap(t):
     if t<.36: return cell(doll(play(YAWN,t/.36)))
     if t<.80: return lying((t-.36)/.44)
@@ -177,6 +184,7 @@ def step(p):
     n,nl=swing(p); f,fl=swing(p+.5); stand=n if p%1<.5 else f; y=L*(1-math.cos(math.radians(stand)))*.9
     roll=1.3*math.sin(2*math.pi*p+.5); w=math.cos(2*math.pi*(p-.03)); im=Image.new("RGBA",src.size)
     hand=lambda s,deg:(s[0]+84*math.sin(math.radians(deg))+roll*1.7,s[1]+y+84*math.cos(math.radians(deg)))
+    behind(im,-roll,0,y)
     limb(im,(SHF[0]+roll,SHF[1]+y),hand(SHF,14+20*w),-1,DK,joint=False)
     im.alpha_composite(moved(fleg,(144,284),f,1-.16*fl,FHIP[0]-HIP[0]-16,y-1)); im.alpha_composite(moved(torso,(168,300),-roll,1,0,y))
     im.alpha_composite(moved(leg,HIP,n,1-.16*nl,0,y))

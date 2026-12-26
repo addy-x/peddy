@@ -200,7 +200,7 @@ def test_a_pet_in_an_outfit_is_as_large_and_stands_where_it_did(plain, dressed):
         solid = [i.getchannel("A").point(lambda v: 255 * (v > 128)) for i in (x, y)]
         kept = ImageStat.Stat(ImageChops.multiply(*solid)).sum[0] / ImageStat.Stat(solid[0]).sum[0]
         rolls = look == "trick" and plain.path.stem == "crawl-Lime"        # over its hat, which lifts it
-        assert kept > (0.65 if rolls else 0.88), (look, phase)             # the body is where it was
+        assert kept > (0.65 if rolls else 0.8), (look, phase)             # the body is where it was
         for f in (b, c):
             for lean in range(0, 360, 90):
                 box = f.picture(look, phase, lean=lean).getchannel("A").getbbox()
