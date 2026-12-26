@@ -9,7 +9,9 @@ peddy/pets/     the pets that come with the app, made by packaging/make_pets.py 
 """
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw
@@ -34,6 +36,7 @@ class Pet:
     path: Path
     crawls: bool = False
     changed: int = 0    # so that a picture replaced under the same name is read again
+    wears: str = ""     # the key of its outfit
 
 
 # coats of built-in pets, picked like a colour: name in the menu -> end of the file name in the folders coats
@@ -49,6 +52,38 @@ def coated(pet: Pet, colour: str) -> Pet:
     if colour not in coats(pet):
         return pet
     return replace(pet, path=BUILT_IN / "coats" / f"{pet.path.stem}-{COATS[pet.name][colour]}.png")
+
+
+@dataclass(frozen=True)
+class Outfit:
+    key: str        # its folder in CLOTHES
+    month: int      # when it is worn without being picked
+    days: tuple[int, int] | None = None     # only from this day to that one, and then before one for the whole month
+
+
+# name in the menu -> outfit, made by packaging/make_outfits.py. Of several in one month another one is worn each day
+OUTFITS = {
+    "새해": Outfit("newyear", 1), "설날 한복": Outfit("hanbok", 2), "병아리 책가방": Outfit("school", 3), "벚꽃": Outfit("blossom", 4),
+    "카네이션": Outfit("carnation", 5), "우비": Outfit("rain", 6), "물놀이": Outfit("beach", 7), "수박 모자": Outfit("summer", 8),
+    "추석 한복": Outfit("chuseok", 9), "핼러윈": Outfit("halloween", 10), "단풍 목도리": Outfit("autumn", 11),
+    "빼빼로데이": Outfit("pepero", 11, (5, 11)),
+    "산타": Outfit("santa", 12), "루돌프": Outfit("rudolph", 12)}
+CLOTHES = Path(__file__).parent / "frames" / "outfits"
+
+
+def dressed(pet: Pet, name: str | None) -> Pet:
+    """The same pet, in its coat, in this outfit, if there are drawings of it."""
+    if name not in OUTFITS or pet.path.parent not in (BUILT_IN, BUILT_IN / "coats"):
+        return pet
+    key = OUTFITS[name].key
+    return replace(pet, wears=key) if (CLOTHES / key / f"{pet.path.stem}.png").is_file() else pet
+
+
+def of_the_day(pet: Pet, day: date) -> str | None:
+    """The outfit for this day, or else for this month. The date alone draws one of several, so it is the same all day, also after a restart."""
+    ours = [n for n, o in OUTFITS.items() if o.month == day.month and dressed(pet, n) is not pet]
+    names = [n for n in ours if (d := OUTFITS[n].days) and d[0] <= day.day <= d[1]] or [n for n in ours if not OUTFITS[n].days]
+    return random.Random(day.isoformat()).choice(names) if names else None
 
 
 def read_name(stem: str) -> tuple[str, str]:
@@ -114,7 +149,11 @@ def fit(img: Image.Image, width: int, height: int) -> Image.Image:
 
 def icon(pet: Pet, size: int) -> Image.Image:
     """The pet in the middle of a see-through square."""
-    img = fit(load(pet), size, size)
+    return framed(load(pet), size)
+
+
+def framed(img: Image.Image, size: int) -> Image.Image:
+    img = fit(img, size, size)
     out = Image.new("RGBA", (size, size))
     out.paste(img, ((size - img.width) // 2, (size - img.height) // 2))
     return out

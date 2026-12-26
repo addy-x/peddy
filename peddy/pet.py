@@ -98,10 +98,12 @@ class PetWindow:
 
     def figure_in(self, hue: float | None) -> Figure:
         p, own = lambda v: self.app.px(v * self.grown), LARGER.get(self.pet.name, 1) if self.pet.path.parent == art.BUILT_IN else 1
-        return Figure(art.coated(self.pet, self.app.colour()), p(SIZE[0] * own), p(SIZE[1] * own), hue, p(DOT) if self.app.dots() else 0)
+        pet = self.app.dressed(self.pet)
+        return Figure(pet, p(SIZE[0] * own), p(SIZE[1] * own), hue, p(DOT) if self.app.dots() else 0)
 
     def dress(self, figure: Figure) -> None:
-        """Another colour or coat. A coat is another drawing, so it may need a window of another size."""
+        """Another colour, coat or outfit. A coat is another drawing, so it may need a window of another size."""
+        self.app.worn = figure.wears
         if self.sprite and figure.side != self.side:
             old, self.sprite = self.sprite, Sprite(self.top, figure.side, figure.side)
             old.close()
@@ -179,7 +181,7 @@ class PetWindow:
                                 ROOM, still=self.bubble is not None or self.held is not None,
                                 sleep=self.sleepy or self.app.sleeping, stay=self.app.stays_at() is not None)
         x, ground, strip = self.track.at(self.motion.x * s)
-        self.area, self.roof = strip.area, round(ground - self.figure.height - (ROOM + 5) * s)
+        self.area, self.roof = strip.area, round(ground - self.figure.height - self.figure.hat - (ROOM + 5) * s)
         return x + (pose.x - self.motion.x) * s, ground + (self.sink - pose.up) * s - self.figure.height / 2, pose
 
     def picture(self, pose: Pose) -> bytes:

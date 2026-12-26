@@ -179,3 +179,60 @@ def test_the_outline_is_dark_in_every_drawing(name):
         counts = cell.convert("L").histogram(edge)
         light = sum(counts[150:]) / sum(counts)
         assert light > 0.5 if name == "Inky" else light < 0.35, (n, light)
+
+
+def outfits():
+    for pet in PETS.values():
+        for coat in (pet, *(art.coated(pet, c) for c in art.coats(pet))):
+            for name in art.OUTFITS:
+                if art.dressed(coat, name) is not coat:
+                    yield pytest.param(coat, art.dressed(coat, name), id=f"{name}-{coat.path.stem}")
+
+
+@pytest.mark.parametrize("plain, dressed", list(outfits()))
+def test_a_pet_in_an_outfit_is_as_large_and_stands_where_it_did(plain, dressed):
+    a, b = figure.Figure(plain, 60, 42), figure.Figure(dressed, 60, 42, 130, dot=2)
+    c = figure.Figure(dressed, 60, 42)
+    assert (a.width, a.height, a.side, len(a.cells)) == (c.width, c.height, c.side, len(c.cells)) and 0 <= c.hat < 0.6 * c.height
+    for look, phase in [("move", k / 8) for k in range(8)] + [("sleep", 0), ("held", 0), ("trick", 0)]:
+        x, y = a.picture(look, phase), c.picture(look, phase)
+        assert different(x, y) > 40
+        solid = [i.getchannel("A").point(lambda v: 255 * (v > 128)) for i in (x, y)]
+        kept = ImageStat.Stat(ImageChops.multiply(*solid)).sum[0] / ImageStat.Stat(solid[0]).sum[0]
+        rolls = look == "trick" and plain.path.stem == "crawl-Lime"        # over its hat, which lifts it
+        assert kept > (0.65 if rolls else 0.8), (look, phase)             # the body is where it was
+        for f in (b, c):
+            for lean in range(0, 360, 90):
+                box = f.picture(look, phase, lean=lean).getchannel("A").getbbox()
+                assert min(box[0], box[1], f.side - box[2], f.side - box[3]) >= 0
+
+
+@pytest.mark.parametrize("plain, dressed", list(outfits()))
+def test_a_picked_colour_leaves_the_clothes_alone(plain, dressed):
+    row, cloth = figure.clothes_files(dressed)
+    first, mask = figure.in_cells(row)[0][0], figure.in_cells(cloth, "L")[0][0]
+    body = figure.body_of(figure.in_cells(figure.row_file(plain))[0][0])
+    painted = ImageChops.difference(first.convert("RGB"), figure.recolour(first, 218, body, mask).convert("RGB")).convert("L")
+    painted = painted.point(lambda v: 255 * (v > 0))
+    assert not ImageChops.multiply(painted, mask).getbbox() and mask.getbbox()
+    assert ImageStat.Stat(painted).sum[0] > 0.1 * ImageStat.Stat(first.getchannel("A")).sum[0]      # and its body has it
+
+
+def test_no_background_is_left_on_the_clothes():
+    for row in art.CLOTHES.glob("*/*.png"):
+        if not row.stem.endswith("-cloth"):
+            img = Image.open(row).convert("RGBA")
+            left = [n for n, (r, g, b, a) in img.getcolors() if a > 128 and (min(r, b) - g > 120 or g - max(r, b) > 120)]
+            assert sum(left) < 12, row      # green clothes and purple ones are not that strong
+
+
+def test_the_icon_shows_the_outfit():
+    cat = art.coated(PETS["Inky"], "치즈")
+    looks = {figure.icon(p, 64, hue).tobytes() for p in (cat, art.dressed(cat, "산타"), art.dressed(cat, "새해")) for hue in (None, 218)}
+    assert len(looks) == 6
+
+
+def test_your_own_picture_has_no_outfits(tmp_path):
+    (tmp_path / "run-Pip.png").write_bytes(b"x")
+    own = art.catalog((tmp_path,))["Pip"]
+    assert art.dressed(own, "산타") is own and art.dressed(PETS["Pip"], "우주복") is PETS["Pip"]

@@ -140,7 +140,7 @@ class Bubble:
             cv.create_text(pad, y + p(4), text="다 써서 쉬고 있어요", anchor="nw", font=app.font_s, fill=t.low)
             y += p(20)
         width, height, tail = cv.bbox("all")[2] + pad, y + p(8), p(8)
-        x, top = clamp(o.x - width // 2, o.head - p(6) - height - tail, width, height + tail, o.area)
+        x, top = clamp(o.x - width // 2, o.head - o.figure.hat - p(6) - height - tail, width, height + tail, o.area)
         balloon(cv, app, width, height, max(p(18), min(o.x - x, width - p(18))))
         self.top.geometry(f"{width}x{height + tail}+{x}+{top}")
 

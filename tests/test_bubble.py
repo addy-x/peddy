@@ -47,7 +47,7 @@ def test_a_bubble_with_the_quotas_the_time_or_an_answer():
         waits, after = [], tk.Misc.after
         tk.Toplevel.after = lambda self, ms, *a: waits.append(ms) or after(self, ms, *a)
         for full in (False, True):
-            bubble = Bubble(SimpleNamespace(app=app, x=400, head=700, figure=SimpleNamespace(height=42), area=(0, 0, 1200, 800), bubble=None), full)
+            bubble = Bubble(SimpleNamespace(app=app, x=400, head=700, figure=SimpleNamespace(height=42, hat=0), area=(0, 0, 1200, 800), bubble=None), full)
             root.update()
             texts = [bubble.cv.itemcget(i, "text") for i in bubble.cv.find_all() if bubble.cv.type(i) == "text"]
             assert ("80" in texts and "Gemini" in texts) != full and ("Claude · demo" in texts) == full
@@ -60,7 +60,7 @@ def test_a_bubble_with_the_quotas_the_time_or_an_answer():
         assert waits == [BUBBLE_MS, FULL_MS] == [8000, 90000]
         # without AI Battery and an answer: only the time, and no word about resting
         app.items, app.told = [clock], lambda: app.items
-        bubble = Bubble(SimpleNamespace(app=app, x=400, head=700, figure=SimpleNamespace(height=42), area=(0, 0, 1200, 800), bubble=None))
+        bubble = Bubble(SimpleNamespace(app=app, x=400, head=700, figure=SimpleNamespace(height=42, hat=0), area=(0, 0, 1200, 800), bubble=None))
         assert [bubble.cv.itemcget(i, "text") for i in bubble.cv.find_all() if bubble.cv.type(i) == "text"] == ["Now", "noon"]
         assert not bubble.images
         bubble.close()
@@ -69,7 +69,7 @@ def test_a_bubble_with_the_quotas_the_time_or_an_answer():
         for scale in (1, 1.25, 1.5, 2):
             root.tk.call("tk", "scaling", scale * 96 / 72)
             app.px, (app.font_b, app.font_s) = lambda v, s=scale: round(v * s), fonts(root)
-            bubble = Bubble(SimpleNamespace(app=app, x=800, head=1500, figure=SimpleNamespace(height=42), area=(0, 0, 2400, 1600), bubble=None))
+            bubble = Bubble(SimpleNamespace(app=app, x=800, head=1500, figure=SimpleNamespace(height=42, hat=0), area=(0, 0, 2400, 1600), bubble=None))
             root.update()
             boxes = [bubble.cv.bbox(i) for i in bubble.cv.find_all() if bubble.cv.type(i) == "text"]
             assert all(b[2] <= bubble.cv.winfo_width() and b[3] <= bubble.cv.winfo_height() for b in boxes)

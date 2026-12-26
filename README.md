@@ -12,6 +12,7 @@
 | **작업 표시줄이 놀이터** | 모니터가 여러 대면 모두 오가고, 마우스로 집어 옮기기 |
 | **시각 알림** | 정각마다 재주와 함께 알림, 누르면 날짜와 시각(AI Battery를 함께 쓰면 남은 사용량) |
 | **Claude Code 답변** | 새 답변을 말풍선으로, 우클릭하면 마지막 답변 전체 보기 |
+| **달마다 갈아입는 옷** | 새해부터 산타까지 열네 벌, 그달이 되면 저절로 갈아입고 직접 고르기도 |
 | **내 취향대로** | 여덟 가지 파스텔 색과 저절로 바뀌는 색, 도트 모양, 세 단계 크기, 다섯 단계 속도 |
 | **AI 사용량** ([AI Battery](https://github.com/addy-x/ai-battery) 필요) | Gemini·Claude의 남은 사용량과 초기화 시각 |
 
@@ -34,11 +35,12 @@
 
 1. [Peddy-Setup.zip](https://github.com/addy-x/peddy/releases/latest/download/Peddy-Setup.zip)을 내려받아 압축을 풉니다. (우클릭 → `압축 풀기`)
 2. 안에 있는 `Peddy-Setup.exe`를 실행합니다. "Windows의 PC 보호" 창이 뜨면 `추가 정보` → `실행`을 누릅니다. 서명하지 않은 파일이라 나오는 안내입니다.
-3. `확인`을 누르면 설치되고, 끝나면 바로 켤 수 있습니다. 다음부터는 시작 메뉴에서 `Peddy`를 찾습니다.
+3. `확인`을 누르고 달마다 갈아입는 옷도 설치할지 고릅니다. 옷까지 설치하면 약 70MB를 더 씁니다. 두 경우의 용량이 그 창에 나옵니다.
+4. 설치가 끝나면 바로 켤 수 있습니다. 다음부터는 시작 메뉴에서 `Peddy`를 찾습니다.
 
 설치하면 Windows에 로그인할 때 저절로 켜집니다. 트레이 메뉴의 `Windows 시작 시 자동 실행`에서 끌 수 있습니다.
 
-**새 버전**도 같은 방법으로 덮어 설치합니다. 설정은 그대로 남습니다.
+**새 버전**도 같은 방법으로 덮어 설치합니다. 설정은 그대로 남습니다. 옷을 나중에 넣거나 빼고 싶을 때도 다시 설치하면서 고르면 됩니다. 옷을 빼도 내려받는 파일의 크기는 같습니다.
 
 **지울 때**는 Windows 설정 → 앱 → 설치된 앱에서 Peddy를 제거합니다. `~/.peddy`의 설정과 내 그림은 남으니 필요 없으면 그 폴더도 지웁니다.
 
@@ -52,8 +54,22 @@
 - **재주:** 캐릭터마다 하나씩 있습니다. 하마 Hugo는 근육 자랑, 덤벨 들기, 낮잠, 선글라스 쓰기 네 가지 중 하나를, 슬라임 Lime은 몸 늘이기, 미끄러지기, 구르기, 물구나무서기와 저글링 네 가지 중 하나를 보여 줍니다. 트레이 메뉴 `재주 부리기`로 시킬 수 있습니다.
 - **잠:** 가끔 졸고, 3분 동안 컴퓨터를 쓰지 않으면 잡니다. 트레이 메뉴 `재우기`로 재울 수도 있습니다.
 - **색과 모양:** 트레이 메뉴 `색`에서 고르거나 저절로 바뀌게 하고, `모양`에서 도트로 바꿉니다. 몸 색만 파스텔톤으로 바뀝니다. Inky에는 `치즈`와 `고등어` 무늬도 있습니다.
+- **옷:** 열네 벌을 달마다 갈아입습니다. [아래](#달마다-갈아입는-옷)에 따로 적었습니다.
 - **크기:** 트레이 메뉴 `크기`에서 1부터 3까지 고릅니다. 처음에는 1이고, 2는 1.5배, 3은 두 배입니다.
 - **숨기기:** 트레이 메뉴 `펫 보이기`를 끕니다. 전체 화면으로 쓰는 동안에는 저절로 숨습니다.
+
+### 달마다 갈아입는 옷
+
+![Manto, Echo, Maple, Inky, Hugo, Lime이 입은 열네 벌. 새해, 설날 한복, 병아리 책가방, 벚꽃, 카네이션, 우비, 물놀이, 수박 모자, 추석 한복, 핼러윈, 단풍 목도리, 빼빼로데이, 산타, 루돌프](docs/images/outfits.png)
+
+캐릭터 18가지 모두 열네 벌이 있습니다. 트레이 메뉴 `옷`이 `자동`이면 때에 맞춰 저절로 갈아입습니다.
+
+- **1월~11월:** 달마다 한 벌씩 있습니다.
+- **빼빼로데이:** 11월 5일부터 11일까지는 단풍 목도리 대신 빼빼로데이 옷을 입습니다.
+- **12월:** 산타와 루돌프 중 하나를 날마다 새로 고릅니다.
+- **직접 고르기:** `옷`에서 고른 옷은 그달 동안 입고, 달이 바뀌면 `자동`으로 돌아갑니다. `안 입음`은 다시 바꿀 때까지 그대로입니다.
+
+하마 Hugo는 바지까지 갖춰 입고, 몸이 자유롭게 늘어나는 Lime은 옷 대신 모자나 꽃 같은 액세서리를 합니다. 고래 Echo의 설날 옷은 갓과 색동 목도리입니다. 직접 넣은 그림은 옷을 입지 않습니다. 옷 없이 설치했다면 펫은 늘 원래 모습이고 `옷` 메뉴도 나오지 않습니다.
 
 ### 내 그림 넣기
 
@@ -191,6 +207,8 @@ py -m venv .venv
 powershell -ExecutionPolicy Bypass -File packaging\install.ps1   # 빌드한 것을 이 PC에 설치
 ```
 
+`Peddy-Setup.exe /S`는 묻지 않고 옷까지 설치하고, `/S /NoOutfits`는 옷을 뺍니다.
+
 설정, 로그, 내 그림은 `~/.peddy`에, 프로그램은 `%LOCALAPPDATA%\Programs\Peddy`에 있습니다.
 
 ### 다른 앱 붙이기
@@ -217,6 +235,14 @@ AI Battery에서는 `~/.claude`의 `jam-usage.json`, `claude-usage.json`, 연결
 ### 그림
 
 기본 캐릭터의 동작 그림은 Gemini가 그린 `design/pet-motion`의 원본으로 `packaging/make_pets.py`가 만듭니다. Maple, Yuzu, Inky, Coco의 원본은 걷는 모습과 색 등을 손본 것입니다. Hugo는 `design/pet-motion/hugo.png`의 그림 한 장을 관절 인형처럼 움직여 `packaging/make_hugo.py`가 만듭니다. Lime은 완성된 그림을 `peddy/pets`와 `peddy/frames`에 바로 넣은 것입니다. 처음 시안은 `design/pet-concepts`에 있습니다.
+
+옷을 입은 그림은 같은 원본에 Gemini가 옷을 입혀 다시 그린 것이고, `packaging/make_outfits.py`가 `peddy/frames/outfits`로 만듭니다. 원본은 커서 `winter-art` 브랜치의 `docs/winter-art`에만 있습니다. 옷을 더하려면 `peddy/art.py`의 `OUTFITS`에 메뉴 이름, 폴더 이름, 입을 달(며칠만 입을 옷이면 첫날과 끝날도)을 한 줄 적고 `docs/winter-art` 폴더를 주어 실행합니다. Hugo는 팔을 벌린 몸 옷, 머리에 쓰는 것, 앞모습을 따로 그린 한 장(`hugo.png`)을 관절마다 나눠 입히고, Lime은 `lime-accessories.png`의 액세서리를 모든 칸에서 눈의 자리와 기울기에 맞춰 얹습니다.
+
+```powershell
+.venv\Scripts\python.exe packaging\make_outfits.py ..\winter-art\docs\winter-art
+.venv\Scripts\python.exe packaging\make_hugo_outfits.py ..\winter-art\docs\winter-art
+.venv\Scripts\python.exe packaging\make_lime_outfits.py ..\winter-art\docs\winter-art
+```
 
 이 README의 그림은 앱의 그리기 코드에 예시 값을 넣어 만든 것입니다.
 
