@@ -20,7 +20,7 @@ from peddy import art, figure
 
 SETS = ("newyear", "hanbok", "school", "blossom", "carnation", "rain", "beach", "summer",
         "chuseok", "halloween", "autumn", "pepero", "santa", "rudolph")       # in the order of the sheet
-ON_FACE = {"summer": 0.45, "rudolph": -0.15}      # these have something on the face too, from this far over the eyes, in distances between them
+ON_FACE = {"summer": 0.2, "rudolph": -0.15}      # these have something on the face too, from this far over the eyes, in distances between them
 SIDE, SCALE, MIDDLE, GROUND = 512, 1.95, 256, 478       # of a drawing in the sheet: its size, how large, and where Lime stands
 CELL = figure.CELL
 POSE = 4, 0                                 # the drawing that the sheet was made of
@@ -74,6 +74,11 @@ class Head:
         ux, uy = self.way()
         side = max(-6, min(6, self.aside))
         return self.mid[0] + ux * self.top * 0.42 - uy * side, self.mid[1] + uy * self.top * 0.42 + ux * side
+
+
+def without_dots(mask: Image.Image) -> Image.Image:
+    """Without loose dots."""
+    return ImageChops.multiply(mask, mask.filter(ImageFilter.MinFilter(7)).filter(ImageFilter.MaxFilter(19)))
 
 
 def evened(heads: list[Head]) -> None:
@@ -139,13 +144,14 @@ def main() -> None:
         drawn, plain = sheet.crop(box), base.crop(box)
         drawn = nudged(drawn, plain)
         there = changed(drawn, plain)
+        there = without_dots(there)
         hat, on_face = drawn.copy(), None
         if key in ON_FACE:
             (x, y), d = in_sheet(first.mid), first.apart * SCALE
             face = Image.new("L", there.size)
             ImageDraw.Draw(face).rectangle((x - 1.3 * d, y - ON_FACE[key] * d, x + 1.3 * d, y + 1.5 * d), fill=255)
             on_face = drawn.copy()
-            on_face.putalpha(ImageChops.multiply(drawn.getchannel("A"), ImageChops.multiply(there, face)))
+            on_face.putalpha(ImageChops.multiply(drawn.getchannel("A"), without_dots(ImageChops.multiply(there, face))))
             there = ImageChops.subtract(there, face)
         hat.putalpha(ImageChops.multiply(drawn.getchannel("A"), there))
         out = art.CLOTHES / key

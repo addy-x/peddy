@@ -44,12 +44,21 @@ warm=ImageChops.subtract(r,b).point(lambda v:255 if v>2 else 0); belly=ImageChop
 belly=belly.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1)); torso.alpha_composite(part(belly)); torso.alpha_composite(part(mask([(180,266),(192,266),(192,277),(180,277)],False,1)))
 torso.alpha_composite(part(mask([(140,176),(208,176),(206,196),(190,203),(165,204),(146,197)],True,1.5)))
 head=part(mask([(92,22),(236,22),(266,105),(246,160),(228,174),(212,183),(190,188),(165,189.5),(143,186.5),(126,181),(98,165)],False,.5))
-def make_leg(img,colour,pts):
+HIP,FHIP,NECK,G=(144,284),(198,284),(168,186),351
+def make_leg(img,colour,dressed,pts):
     """The leg nearest to us out of a drawing, with a round top so that the joint does not show."""
     leg=Image.new("RGBA",src.size); hp=Image.new("L",src.size); ImageDraw.Draw(hp).ellipse([v*K for v in (124.5,277,170.5,318)],fill=255); leg.paste((*colour,255),mask=hp.filter(ImageFilter.GaussianBlur(1)))
-    leg.alpha_composite(part(mask(pts,False,.5),img))
+    cut=part(mask(pts,False,.5),img)
+    if dressed:                                               # trousers are wider: they stay round when the leg swings to the front
+        y=round(HIP[1]+13); a=cut.getchannel("A").crop((0,y*K,172*K,y*K+1)).getbbox(); R=HIP[0]-a[0]/K if a else 0
+        if R>23:
+            rim=Image.new("RGBA",src.size); d=ImageDraw.Draw(rim)
+            d.ellipse([v*K for v in (HIP[0]-R,HIP[1]-R,HIP[0]+R,HIP[1]+R)],fill=(*INK,255)); d.ellipse([v*K for v in (HIP[0]-R+4,HIP[1]-R+4,HIP[0]+R-4,HIP[1]+R-4)],fill=(*colour,255))
+            rim.paste((0,0,0,0),(0,(y+1)*K,W*K,H*K)); rim.paste((0,0,0,0),(172*K,0,W*K,H*K)); leg.alpha_composite(rim)
+    leg.alpha_composite(cut)
+    if dressed: return leg
     ImageDraw.Draw(leg).line([v*K for v in (172,303,172.3,325,173.2,343)],fill=INK,width=round(4.2*K),joint='curve'); return leg
-leg=make_leg(src,near,[(112,296),(122,293),(172,297),(171.5,320),(171,343),(175,347),(175,356),(112,356)])
+leg=make_leg(src,near,False,[(112,296),(122,293),(172,297),(171.5,320),(171,343),(175,347),(175,356),(112,356)])
 # the far leg: the same one, darker
 dark=lambda im,f=.80:Image.merge("RGBA",(*ImageEnhance.Brightness(im.convert("RGB")).enhance(f).split(),im.getchannel("A")))
 fleg=dark(leg)
@@ -57,7 +66,6 @@ def moved(im,at,deg=0,sy=1.0,dx=0,dy=0):
     """Turned round a joint, forward and up is positive; `sy` shortens it along its length."""
     a=math.radians(deg); co,si=math.cos(a),math.sin(a); cx,cy=at[0]*K,at[1]*K; X,Y=cx+dx*K,cy+dy*K
     return im.transform(im.size,Image.AFFINE,(co,-si,cx-co*X+si*Y,si/sy,co/sy,cy-si/sy*X-co/sy*Y),Image.BICUBIC)
-HIP,FHIP,NECK,G=(144,284),(198,284),(168,186),351
 A,L=30,66      # how far a leg swings, in degrees, and how long it is
 def swing(p):
     p%=1

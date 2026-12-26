@@ -49,6 +49,15 @@ def changed(img: Image.Image, plain: Image.Image) -> Image.Image:
     return ImageChops.multiply(mask, bright(img.getchannel("A"), 0))
 
 
+def hide(img: Image.Image) -> Image.Image:
+    """White where a drawing has the colours of Hugo's skin."""
+    r, g, b = img.convert("RGB").split()
+    near = lambda a, c, lo, hi: ImageChops.subtract(a, c, 1, 128).point(lambda v: 255 * (lo <= v - 128 <= hi))
+    blue = ImageChops.multiply(near(b, r, 18, 56), ImageChops.multiply(near(g, r, 4, 34), near(b, g, 6, 34)))
+    belly = ImageChops.multiply(near(r, b, 0, 20), near(r, g, -2, 12))
+    return ImageChops.multiply(ImageChops.lighter(blue, belly), r.point(lambda v: 255 * (60 <= v <= 212)))
+
+
 def as_source(cell: Image.Image, above: int = 0) -> Image.Image:
     """A drawing of the sheet at the size and place of the doll, with some room above."""
     f = K / SCALE
@@ -115,24 +124,35 @@ class Wear:
         hat = changed(head, tall)
         keep = Image.new("L", hat.size)
         ImageDraw.Draw(keep).polygon([(v * K, (w + above) * K) for v, w in ((40, -30), (300, -30), (300, 160), (262, 196), (236, 246), (110, 246), (84, 196), (40, 160))], fill=255)
-        self.hat = low(only(head, ImageChops.multiply(hat, keep)), above)
+        hat = ImageChops.multiply(hat, keep)
+        body_part = Image.new("L", hat.size)              # Gemini drew the bare body a little differently: that is no beard
+        ImageDraw.Draw(body_part).rectangle((0, (187 + above) * K, hat.width, hat.height), fill=255)
+        bare = ImageChops.multiply(ImageChops.multiply(hide(head), body_part).filter(ImageFilter.MaxFilter(9)), body_part)
+        hat = ImageChops.subtract(hat, bare)
+        hat = ImageChops.multiply(hat, hat.filter(ImageFilter.MinFilter(11)).filter(ImageFilter.MaxFilter(19)))      # nor are loose lines
+        self.hat = low(only(head, hat), above)
         arms = Image.new("RGBA", plain.size)
         h.limb(arms, h.SHN, OUT["n"], 1, h.BL)
         h.limb(arms, h.SHF, OUT["f"], -1, h.DK)
         arms = bright(arms.getchannel("A"), 60).filter(ImageFilter.MaxFilter(2 * 7 * K + 1))
         ImageDraw.Draw(arms).rectangle((119 * K, 0, 222 * K, arms.height), fill=0)
-        self.sleeves = dict(near=along(body, on, h.SHN, OUT["n"], 1), far=along(body, on, h.SHF, OUT["f"], -1))
+        far = bright(h.torso.getchannel("A"), 200)            # its far shoulder is before the arm
+        ImageDraw.Draw(far).rectangle((0, 0, 221 * K, far.height), fill=0)
+        arms = ImageChops.subtract(arms, far)
+        cloth = ImageChops.subtract(on, hide(body).filter(ImageFilter.MedianFilter(5)))       # its hands are drawn a little differently too
+        self.sleeves = dict(near=along(body, cloth, h.SHN, OUT["n"], 1), far=along(body, cloth, h.SHF, OUT["f"], -1))
         legs = Image.new("L", plain.size)
         ImageDraw.Draw(legs).polygon([(v * K, w * K) for v, w in ((104, 300), (240, 296), (240, 360), (104, 360))], fill=255)
         legs = ImageChops.subtract(legs, bright(h.torso.getchannel("A"), 60).filter(ImageFilter.MaxFilter(3)))     # the belly hangs over them
         rest = ImageChops.subtract(ImageChops.subtract(on, arms), legs)
+        rest = ImageChops.multiply(rest, rest.filter(ImageFilter.MinFilter(7)).filter(ImageFilter.MaxFilter(13)))    # no loose dots
         self.torso = h.torso.copy()
         self.torso.alpha_composite(only(body, rest))
         above_hip = Image.new("L", plain.size)
-        ImageDraw.Draw(above_hip).rectangle((0, 0, plain.width, 287 * K), fill=255)
+        ImageDraw.Draw(above_hip).rectangle((0, 0, plain.width, 296 * K), fill=255)
         self.hem = only(body, ImageChops.multiply(rest, above_hip))
         colour = body.getpixel((145 * K, 300 * K))[:3] if on.getpixel((145 * K, 300 * K)) else h.near
-        self.leg = h.make_leg(body, colour, ((106, 296), (122, 293), (172, 297), (171.5, 320), (171, 343), (175, 347), (175, 358), (106, 358)))
+        self.leg = h.make_leg(body, colour, True, ((106, 296), (122, 293), (172, 297), (171.5, 320), (171, 343), (175, 347), (175, 358), (106, 358)))
         self.on, self.rest, self.colour = on, rest, colour
         f = 237 / 291 / SCALE
         small = front.convert("RGBa").resize((round(SIDE * f),) * 2, Image.LANCZOS).convert("RGBA")
