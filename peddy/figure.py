@@ -6,7 +6,8 @@ drawing; it hops, leans, breathes and does its trick as a whole. With a sheet of
 under the same name, it moves like a built-in one. That sheet may have more rows, each a trick of 16 drawings.
 A second sheet, with "-moves" after the name, may give any number of drawings for one round of moving, for a smoother one.
 Hugo also has one with "-shows": its tricks with more drawings, in as many rows as it has tricks (packaging/make_hugo.py).
-A pet in an outfit has another row for it, with every drawing at the same place (packaging/make_outfits.py).
+A pet in an outfit has another row for it, with every drawing at the same place (packaging/make_outfits.py), and Hugo and Lime
+all of their sheets (packaging/make_hugo_outfits.py, packaging/make_lime_outfits.py).
 """
 from __future__ import annotations
 
@@ -133,11 +134,12 @@ def melted(img: Image.Image, share: float) -> Image.Image:
     return out
 
 
-def in_cells(path: Path, mode: str = "RGBA") -> list[list[Image.Image]]:
-    """The rows of drawings in a file."""
+def in_cells(path: Path, mode: str = "RGBA", rows: int = 0) -> list[list[Image.Image]]:
+    """The rows of drawings in a file; as many as `rows`, whatever their size, or of the usual size."""
     sheet = Image.open(path).convert(mode)
-    return [[sheet.crop((n * CELL, y, (n + 1) * CELL, y + CELL)) for n in range(sheet.width // CELL)]
-            for y in range(0, sheet.height - CELL + 1, CELL)]
+    side = sheet.height // rows if rows else CELL
+    return [[sheet.crop((x, y, x + side, y + side)) for x in range(0, sheet.width - side + 1, side)]
+            for y in range(0, sheet.height - side + 1, side)]
 
 
 def row_file(pet: art.Pet) -> Path:
@@ -182,19 +184,24 @@ class Figure:
         body = body_of(cells[0])
         if pet.wears:       # as large as without clothes, and with the same body to be coloured
             drawings, masks = clothes_files(pet)
-            cells = in_cells(drawings)[0]
-            cloth = in_cells(masks, "L")[0] if hue is not None else []
+            own, dressed = drawings.parent, in_cells(drawings)
+            cells, cloth = dressed[0], in_cells(masks, "L") if hue is not None else []
             hat = max(0, box[1] - min(c.getbbox()[1] for c in cells[:ROUND]))
+            if len(dressed) == len(rows):       # its tricks too
+                rows = dressed
         more, moves = own / f"{pet.path.stem}-moves.png", []
         if self.framed and more.is_file():
-            sheet = Image.open(more).convert("RGBA")
-            moves = [sheet.crop((x, 0, x + CELL, CELL)) for x in range(0, sheet.width - CELL + 1, CELL)]
+            moves = in_cells(more)[0]
         shows, finer = [r for r in rows[1:] if len(r) == SHOWN], own / f"{pet.path.stem}-shows.png"
-        if shows and finer.is_file():
-            sheet = Image.open(finer).convert("RGBA")
-            side = sheet.height // len(shows)
-            shows = [[sheet.crop((x, y, x + side, y + side)) for x in range(0, sheet.width - side + 1, side)]
-                     for y in range(0, sheet.height - side + 1, side)]
+        fine = bool(shows) and finer.is_file()
+        if fine:
+            shows = in_cells(finer, rows=len(shows))
+        # where the cloth is in all of those
+        masks, moves_cloth = cloth[1:] if len(cloth) == len(rows) else [], ()
+        if cloth and moves:
+            moves_cloth = in_cells(own / f"{pet.path.stem}-moves-cloth.png", "L")[0]
+        if cloth and fine:
+            masks = in_cells(own / f"{pet.path.stem}-shows-cloth.png", "L", len(shows))
         self.turns = len(cells) > TURN[-1]            # it has drawings of itself turning round
         scale = min(width / w, height / h)
         self.width, self.height = round(w * scale), round(h * scale)
@@ -203,8 +210,9 @@ class Figure:
         size = max(1, round(cells[0].width * scale)), max(1, round(cells[0].height * scale))
         ready = lambda drawings, cloth=(): [recolour(c, hue, body, m).resize(size, Image.LANCZOS)
                                             for c, m in zip_longest(drawings, cloth)]
-        self.cells, self.shows = ready(cells, cloth), [ready(r) for r in shows]
-        self.moves = ready(moves) or self.cells[:ROUND]
+        self.cells = ready(cells, cloth[0] if cloth else ())
+        self.shows = [ready(r, m or ()) for r, m in zip_longest(shows, masks)]
+        self.moves = ready(moves, moves_cloth) if moves else self.cells[:ROUND]
         self.dot, self.thick = dot, THICK.get(pet.name, 0.62)
         self.beat, self.stand = BEATS.get(pet.name, 2), TURN[0] if self.turns else STAND.get(pet.name, 0) if self.framed else 0
         # of a square in which the pet fits however it is turned
