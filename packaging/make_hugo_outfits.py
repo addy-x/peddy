@@ -113,6 +113,7 @@ class Wear:
 
     def __init__(self, path: Path) -> None:
         sheet = cut_clothes(without_star(Image.open(path).convert("RGB")), 0)
+        sheet = sheet.resize((2 * SIDE,) * 2, Image.LANCZOS)      # smaller where two outfits were drawn at once
         body, head, front = (sheet.crop((x * SIDE, y * SIDE, (x + 1) * SIDE, (y + 1) * SIDE)) for x, y in ((0, 0), (1, 0), (0, 1)))
         plain = h.doll(OUT)
         body = nudged(as_source(body), plain)

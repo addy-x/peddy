@@ -319,7 +319,7 @@ def test_it_dresses_for_the_month(make, on):
         months.append(wears(a))
     assert months == ["newyear", "hanbok", "school", "blossom", "carnation", "rain", "beach", "summer", "chuseok", "halloween", "autumn"]
     on(2027, 2, 1)
-    assert wears(a, "Echo") == "hanbok" and wears(a, "Hugo") == ""        # no drawings: as it is
+    assert wears(a, "Echo") == "hanbok"
 
 
 def test_an_outfit_for_some_days_goes_before_that_of_the_month(make, on, monkeypatch, tmp_path):
@@ -347,14 +347,22 @@ def test_an_outfit_for_some_days_goes_before_that_of_the_month(make, on, monkeyp
     assert a.wardrobe() == app.BY_MONTH
 
 
-def test_a_pet_without_drawings_in_an_outfit_wears_another_or_none(make, on):
+def test_every_pet_has_something_to_wear_all_year(make, on):
     a = make()
+    for month in range(1, 13):
+        for day in (1, 11, 25):
+            on(2026, month, day)
+            assert all(wears(a, name) for name in a.pets), (month, day)
+
+
+def test_a_pet_without_drawings_in_an_outfit_wears_another_or_none(make, on, monkeypatch, tmp_path):
+    (tmp_path / "santa").mkdir()
+    (tmp_path / "santa" / "run-Pip.png").write_bytes(b"x")
+    monkeypatch.setattr(art, "CLOTHES", tmp_path)
+    a = make({"pet": "Hugo"})
     for day in range(1, 32):
         on(2026, 12, day)
-        assert wears(a, "Hugo") == wears(a, "Lime") == ""
-        for name in a.pets:
-            assert wears(a, name) or name in ("Hugo", "Lime")
-    a.settings["pet"] = "Hugo"
+        assert wears(a) == "" and wears(a, "Pip") == "santa"
     a.pick_outfit("산타")
     assert a.wardrobe() == "산타" and wears(a) == "" and not a.has("산타")
 
@@ -435,5 +443,6 @@ def test_the_menu_of_outfits(make, on, monkeypatch):
     assert [i.enabled for i in items.values()] == [True] * len(items)
     items["안 입음"](None)
     assert [n for n, i in items.items() if i.checked] == ["안 입음"]
+    monkeypatch.setattr(art, "CLOTHES", tmp_path)
     a.pick_pet("Hugo")
-    assert [n for n, i in items.items() if i.enabled] == ["자동", "안 입음"]       # it has no clothes
+    assert [n for n, i in items.items() if i.enabled] == ["자동", "안 입음"]       # as if it had no clothes

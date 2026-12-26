@@ -7,7 +7,8 @@ it is in the sheet without clothes, give or take a few pixels, because it goes t
 grows nor jumps when it changes. A sheet becomes a row in peddy/frames/outfits/<set>, and the mask of what is cloth in it,
 so that a picked colour leaves that alone.
 
-A new set needs a line in art.OUTFITS first. Hugo and Lime have no sheets, so they have no clothes yet.
+A new set needs a line in art.OUTFITS first. Hugo is dressed by make_hugo_outfits.py and
+Lime by make_lime_outfits.py.
 """
 import io
 import subprocess
