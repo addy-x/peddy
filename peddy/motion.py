@@ -161,6 +161,8 @@ TRICKS = {"Bonk": Trick(1.3, _somersault), "Donut": Trick(2.0, _wheel), "Tank": 
           "Yuzu": Trick(3.0, _bask), "Inky": Trick(2.4, _stretch), "Coco": Trick(2.2, _prance),
           "Hugo": Trick(4.0, _jump), "Lime": Trick(2.4, _jump)}   # these two have four rows of drawings instead; this is how long each takes
 JUMP = Trick(1.0, _jump)
+GROUNDED = {"Manto": (1,), "Twirl": (0,), "Zip": (0, 1)}    # flyers' newer tricks with soil, water or shells on the ground
+RISING = {"Nimbus": (0,)}      # newer tricks in which the pet goes up and comes down again
 SHOW = 2.4                # seconds a row of drawings for a trick takes in a pet of your own
 
 
@@ -179,11 +181,13 @@ class Motion:
     `step` moves it on."""
 
     def __init__(self, flies: bool, x: float, trick: Trick = JUMP, beat: float = 2, rng: random.Random | None = None,
-                 crawls: bool = False, shows: int = 0, stride: float = STRIDE, stroll: float = 1, drawn: bool = False) -> None:
+                 crawls: bool = False, shows: int = 0, stride: float = STRIDE, stroll: float = 1, drawn: bool = False,
+                 newer: bool = False, grounded: tuple = (), rising: tuple = ()) -> None:
         self.flies, self.x, self.trick, self.beat, self.crawls = flies, x, trick, beat, crawls
         self.stride, self.stroll = stride, stroll
         self.drawn = drawn       # its drawings already go up and down and sway with each step
         self.stay = False        # it walks, looks around and does its tricks in one place
+        self.newer, self.grounded, self.rising = newer, grounded, rising    # its tricks are `trick` and the rows of drawings
         self.shows, self.show = shows, 0     # how many tricks are rows of drawings, and which one it does now
         self.rng = rng or random.Random()
         self.goal: float | None = None
@@ -237,8 +241,11 @@ class Motion:
         if self.trick_u is None:
             self.along = 0.0
             if self.shows:
-                self.show = self.rng.randrange(self.shows)
+                self.show = self.rng.randrange(self.shows + self.newer)
             self.trick_u, self.look = 0.0, 1 if self.face >= 0 else -1
+
+    def showing(self) -> bool:
+        return self.trick_u is not None and self.show < self.shows
 
     def choose(self, left: float, right: float) -> None:
         self.gait = self.rng.uniform(0.65, 1.1)
@@ -279,7 +286,8 @@ class Motion:
             self.near_for -= dt
             if self.near_for <= 0:
                 self.near = None
-        self.height = towards(self.height, 0 if resting else 1, dt)
+        low = self.showing() and self.show in self.grounded
+        self.height = towards(self.height, 0 if resting or low else 1, 4 * dt if low else dt)
         act = self.act(dt, quiet)
         want = 0.0
         if self.trick_u is not None:
@@ -307,11 +315,13 @@ class Motion:
                 self.do_trick()
         if self.trick_u is None:
             return Act()
-        self.trick_u += dt / (SHOW if self.shows and self.trick is JUMP else self.trick.seconds)
+        self.trick_u += dt / (SHOW if self.shows and (self.trick is JUMP or self.newer and self.showing()) else self.trick.seconds)
         if self.trick_u >= 1:
             self.trick_u, self.trick_in = None, self.rng.uniform(*TRICK_EVERY)
             return Act()
-        return Act() if self.shows else self.trick.at(self.trick_u)
+        if self.showing():
+            return Act(up=0.8 * arch(self.trick_u)) if self.show in self.rising else Act()
+        return self.trick.at(self.trick_u)
 
     def settle(self, dt: float) -> None:
         """The way from where you let go down to the taskbar: a runner falls, a flyer glides."""
@@ -389,7 +399,7 @@ class Motion:
             return Pose(self.x + self.off_x, up, self.face, 0, 1, self.clock * 0.3 % 1, "sleep")
         round_ = arch((self.face + 1) / 2) if self.trick_u is None else 0.0   # 1 in the middle of turning round
         high -= DUCK * arch(round_)      # it ducks, hops round and lands softly
-        if self.shows and self.trick_u is not None:
+        if self.showing():
             return Pose(self.x + self.off_x, up + self.off_up, 1 if self.look > 0 else -1, 0, 1, self.trick_u, f"show{self.show}")
         spin = -act.spin
         lean = step_of(spin, SPIN_STEP) if abs(spin) > 25 else step_of(lean + spin)

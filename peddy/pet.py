@@ -18,7 +18,7 @@ from . import art
 from .bubble import Bubble, Card, Line, lowest
 from .figure import DOT, ROUND, Figure
 from .ground import Track, strips
-from .motion import JUMP, STRIDE, STRIDES, STROLL, TRICKS, Motion, Pose, speed
+from .motion import GROUNDED, JUMP, RISING, STRIDE, STRIDES, STROLL, TRICKS, Motion, Pose, speed
 from .win import Space, Sprite, away_seconds, keep_above_taskbar, monitors, pixels
 
 FRAME_MS = 22
@@ -76,7 +76,8 @@ class PetWindow:
                                  if ours else JUMP, self.figure.beat,
                                  crawls=pet.crawls, shows=len(self.figure.shows),
                                  stride=STRIDES.get(pet.name, STRIDE) if ours else STRIDE,
-                                 stroll=STROLL.get(pet.name, 1) if ours else 1, drawn=len(self.figure.moves) > ROUND)
+                                 stroll=STROLL.get(pet.name, 1) if ours else 1, drawn=len(self.figure.moves) > ROUND, newer=self.figure.newer,
+                                 grounded=GROUNDED.get(pet.name, ()) if ours else (), rising=RISING.get(pet.name, ()) if ours else ())
             self.look()
         except Exception:
             top.destroy()
@@ -109,6 +110,8 @@ class PetWindow:
             old.close()
             self.top.geometry(f"{figure.side}x{figure.side}")
         self.figure, self.side = figure, figure.side
+        if hasattr(self, "motion"):         # a coat may have fewer tricks
+            self.motion.shows, self.motion.newer, self.motion.trick_u = len(figure.shows), figure.newer, None
         self.frames: dict[tuple, bytes] = {}
         self.kept = min(KEPT, max(60, KEPT_BYTES // (4 * self.side ** 2)))
 

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from itertools import zip_longest
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 
 from . import art
 
@@ -154,6 +154,45 @@ def clothes_files(pet: art.Pet) -> tuple[Path, Path]:
     return folder / f"{pet.path.stem}.png", folder / f"{pet.path.stem}-cloth.png"
 
 
+def tricks_file(pet: art.Pet) -> Path | None:
+    """The drawings of its newer tricks, from the sheets in docs/winter-art/tricks of the branch winter-art. A coat has none."""
+    file = FRAMES / "tricks" / f"{pet.path.stem}.png"
+    return file if pet.path.parent == art.BUILT_IN and file.is_file() else None
+
+
+def puffed(img: Image.Image, much: float) -> Image.Image:
+    """Behind a cloud: from 0, none, to 1, only the cloud. It is as large as the pet, with a few stars round it."""
+    left, top, right, bottom = img.getchannel("A").point(slope(127, 128)).getbbox()
+    x, y, w, h = (left + right) / 2, (top + bottom) / 2, (right - left) / 2, (bottom - top) / 2
+    k, big = 2, Image.new("L", (2 * img.width, 2 * img.height))
+    draw = ImageDraw.Draw(big)
+    for n in range(9):          # one in the middle and eight round it
+        a = n * math.tau / 8
+        out, r = (0.62 * much, 0.42) if n else (0, 0.75)
+        cx, cy, r = x + math.cos(a) * w * out, y + math.sin(a) * h * out, r * (w + h) / 2 * much * (1.1 if n % 2 else 0.95)
+        draw.ellipse([k * v for v in (cx - r, cy - r, cx + r, cy + r)], fill=255)
+    puff = big.resize(img.size, Image.LANCZOS)
+    edge = puff.filter(ImageFilter.MaxFilter(7))
+    shade = ImageChops.offset(puff, -5, -7)
+    cloud = Image.new("RGBA", img.size, (96, 104, 132))
+    cloud.paste((214, 221, 238), mask=puff)
+    cloud.paste((255, 255, 255), mask=ImageChops.multiply(puff, shade))
+    cloud.putalpha(edge)
+    out = Image.alpha_composite(img, cloud)
+    draw = ImageDraw.Draw(out)
+    for n in range(5):
+        a, r = -0.35 - n * math.tau / 5, 15 * much
+        cx, cy = x + math.cos(a) * w * (0.75 + 0.45 * much), y + math.sin(a) * h * (0.75 + 0.45 * much)
+        star = [(cx + math.cos(i * math.tau / 8) * r * (0.36 if i % 2 else 1), cy + math.sin(i * math.tau / 8) * r * (0.36 if i % 2 else 1)) for i in range(8)]
+        draw.polygon(star, fill=(255, 214, 82), outline=(150, 104, 30))
+    return out
+
+
+def undressed(row: list[Image.Image], dressed: Image.Image) -> list[Image.Image]:
+    """A trick that is only drawn without clothes: they are gone in a puff before it, and back in another after it."""
+    return [puffed(dressed, 0.55), puffed(row[0], 1), puffed(row[0], 0.5), *row, puffed(row[-1], 0.55), puffed(row[-1], 1), puffed(dressed, 0.5)]
+
+
 def icon(pet: art.Pet, size: int, hue: float | None) -> Image.Image:
     """The pet in its colour and clothes, in the middle of a see-through square."""
     if not pet.wears:
@@ -202,6 +241,8 @@ class Figure:
             moves_cloth = in_cells(own / f"{pet.path.stem}-moves-cloth.png", "L")[0]
         if cloth and fine:
             masks = in_cells(own / f"{pet.path.stem}-shows-cloth.png", "L", len(shows))
+        newer = tricks_file(pet)
+        self.newer = bool(newer)                     # these come beside the trick that it had before
         self.turns = len(cells) > TURN[-1]            # it has drawings of itself turning round
         scale = min(width / w, height / h)
         self.width, self.height = round(w * scale), round(h * scale)
@@ -212,6 +253,12 @@ class Figure:
                                             for c, m in zip_longest(drawings, cloth)]
         self.cells = ready(cells, cloth[0] if cloth else ())
         self.shows = [ready(r, m or ()) for r, m in zip_longest(shows, masks)]
+        if newer:
+            stand = TURN[0] if self.turns and not pet.flies else STAND.get(pet.name, 0)
+            small = lambda drawings: [d.resize(size, Image.LANCZOS) for d in drawings]
+            for row in in_cells(newer):
+                row = [recolour(c, hue, body) for c in row]
+                self.shows.append(small(undressed(row, recolour(cells[stand], hue, body, cloth[0][stand] if cloth else None)) if pet.wears else row))
         self.moves = ready(moves, moves_cloth) if moves else self.cells[:ROUND]
         self.dot, self.thick = dot, THICK.get(pet.name, 0.62)
         self.beat, self.stand = BEATS.get(pet.name, 2), TURN[0] if self.turns else STAND.get(pet.name, 0) if self.framed else 0
