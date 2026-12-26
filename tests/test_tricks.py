@@ -52,7 +52,7 @@ def test_the_old_trick_stays_one_of_three():
 
 
 def test_a_flyer_comes_down_to_the_soil():
-    m = Motion(True, 0, TRICKS["Twirl"], shows=2, newer=True, grounded=GROUNDED["Twirl"])
+    m = Motion(True, 0, TRICKS["Twirl"], shows=2, newer=True, grounded=GROUNDED["Twirl"], rng=random.Random(1))
     m.pause = m.trick_in = m.nap_in = 99
     m.do_trick()
     m.show = 0
