@@ -6,6 +6,7 @@ drawing; it hops, leans, breathes and does its trick as a whole. With a sheet of
 under the same name, it moves like a built-in one. That sheet may have more rows, each a trick of 16 drawings.
 A second sheet, with "-moves" after the name, may give any number of drawings for one round of moving, for a smoother one.
 Hugo also has one with "-shows": its tricks with more drawings, in as many rows as it has tricks (packaging/make_hugo.py).
+All but Hugo and Lime have two newer tricks in the folder tricks, beside the one that is a single drawing (packaging/make_tricks.py).
 A pet in an outfit has another row for it, with every drawing at the same place (packaging/make_outfits.py), and Hugo and Lime
 all of their sheets (packaging/make_hugo_outfits.py, packaging/make_lime_outfits.py).
 """
@@ -155,43 +156,80 @@ def clothes_files(pet: art.Pet) -> tuple[Path, Path]:
 
 
 def tricks_file(pet: art.Pet) -> Path | None:
-    """The drawings of its newer tricks, from the sheets in docs/winter-art/tricks of the branch winter-art."""
+    """The drawings of its newer tricks, made by packaging/make_tricks.py. What is not the pet in them is in a file beside it."""
     folder = {art.BUILT_IN: FRAMES / "tricks", art.BUILT_IN / "coats": FRAMES / "tricks" / "coats"}.get(pet.path.parent)
     file = folder / f"{pet.path.stem}.png" if folder else None
     return file if file and file.is_file() else None
 
 
-def puffed(img: Image.Image, much: float) -> Image.Image:
-    """Behind a cloud: from 0, none, to 1, only the cloud. It is as large as the pet, with a few stars round it."""
-    left, top, right, bottom = img.getchannel("A").point(slope(127, 128)).getbbox()
-    x, y, w, h = (left + right) / 2, (top + bottom) / 2, (right - left) / 2, (bottom - top) / 2
-    k, big = 2, Image.new("L", (2 * img.width, 2 * img.height))
+def hull(img: Image.Image) -> list[tuple[int, int]]:
+    """The corners of the shape that a rubber band round the drawing would have."""
+    solid, points = img.getchannel("A").point(slope(127, 128)), []
+    for y in range(0, img.height, 4):
+        if box := solid.crop((0, y, img.width, y + 4)).getbbox():
+            points += [(box[0], y + box[1]), (box[2], y + box[1]), (box[0], y + box[3]), (box[2], y + box[3])]
+    points = sorted(set(points))
+
+    def half(points: list) -> list:
+        out: list = []
+        for p in points:
+            while len(out) > 1 and (out[-1][0] - out[-2][0]) * (p[1] - out[-2][1]) <= (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0]):
+                out.pop()
+            out.append(p)
+        return out[:-1]
+    return half(points) + half(points[::-1])
+
+
+def cloud(*behind: Image.Image) -> Image.Image:
+    """A cloud with stars round it that hides all of these drawings."""
+    both = behind[0]
+    for img in behind[1:]:
+        both = Image.alpha_composite(both, img)
+    corners, side, k = hull(both), both.width, 2
+    big = Image.new("L", (k * side, k * side))
     draw = ImageDraw.Draw(big)
-    for n in range(9):          # one in the middle and eight round it
-        a = n * math.tau / 8
-        out, r = (0.62 * much, 0.42) if n else (0, 0.75)
-        cx, cy, r = x + math.cos(a) * w * out, y + math.sin(a) * h * out, r * (w + h) / 2 * much * (1.1 if n % 2 else 0.95)
-        draw.ellipse([k * v for v in (cx - r, cy - r, cx + r, cy + r)], fill=255)
-    puff = big.resize(img.size, Image.LANCZOS)
-    edge = puff.filter(ImageFilter.MaxFilter(7))
-    shade = ImageChops.offset(puff, -5, -7)
-    cloud = Image.new("RGBA", img.size, (96, 104, 132))
-    cloud.paste((214, 221, 238), mask=puff)
-    cloud.paste((255, 255, 255), mask=ImageChops.multiply(puff, shade))
-    cloud.putalpha(edge)
-    out = Image.alpha_composite(img, cloud)
+    draw.polygon([(k * x, k * y) for x, y in corners], fill=255)
+    around, step, left = [], 34, 0.0
+    for (x0, y0), (x1, y1) in zip(corners, corners[1:] + corners[:1]):      # a puff every `step` pixels along the edge
+        long = math.hypot(x1 - x0, y1 - y0)
+        while left < long:
+            around.append((x0 + (x1 - x0) * left / long, y0 + (y1 - y0) * left / long))
+            left += step
+        left -= long
+    for n, (x, y) in enumerate(around):
+        r = 28 if n % 2 else 23
+        x, y = (min(side - r - 6, max(r + 6, v)) for v in (x, y))
+        draw.ellipse([k * v for v in (x - r, y - r, x + r, y + r)], fill=255)
+    puff = big.resize(both.size, Image.LANCZOS)
+    out = Image.new("RGBA", both.size, (96, 104, 132))
+    out.paste((214, 221, 238), mask=puff)
+    out.paste((255, 255, 255), mask=ImageChops.multiply(puff, ImageChops.offset(puff, -7, -9)))
+    out.putalpha(puff.filter(ImageFilter.MaxFilter(7)))
     draw = ImageDraw.Draw(out)
-    for n in range(5):
-        a, r = -0.35 - n * math.tau / 5, 15 * much
-        cx, cy = x + math.cos(a) * w * (0.75 + 0.45 * much), y + math.sin(a) * h * (0.75 + 0.45 * much)
-        star = [(cx + math.cos(i * math.tau / 8) * r * (0.36 if i % 2 else 1), cy + math.sin(i * math.tau / 8) * r * (0.36 if i % 2 else 1)) for i in range(8)]
+    middle = sum(x for x, _ in corners) / len(corners), sum(y for _, y in corners) / len(corners)
+    for x, y in around[::3]:        # a few curls in it
+        x, y = (0.5 * v + 0.5 * m for v, m in zip((x, y), middle))
+        draw.arc((x - 19, y - 17, x + 19, y + 17), 20, 170, fill=(196, 205, 228), width=5)
+    for x, y in around[2::max(1, len(around) // 5)]:
+        x, y = (min(side - 18, max(18, v)) for v in (x, y))
+        star = [(x + math.cos(i * math.tau / 8 - 0.4) * r, y + math.sin(i * math.tau / 8 - 0.4) * r) for i in range(8) for r in (6 if i % 2 else 17,)]
         draw.polygon(star, fill=(255, 214, 82), outline=(150, 104, 30))
     return out
 
 
+def in_cloud(img: Image.Image, puff: Image.Image, much: float) -> Image.Image:
+    """The drawing with the cloud before it, at this share of its size."""
+    left, top, right, bottom = puff.getbbox()
+    small = puff.crop((left, top, right, bottom)).resize((round((right - left) * much), round((bottom - top) * much)), Image.LANCZOS)
+    out = Image.new("RGBA", img.size)
+    out.paste(small, (round((left + right - small.width) / 2), round((top + bottom - small.height) / 2)))
+    return Image.alpha_composite(img, out)
+
+
 def undressed(row: list[Image.Image], dressed: Image.Image) -> list[Image.Image]:
-    """A trick that is only drawn without clothes: they are gone in a puff before it, and back in another after it."""
-    return [puffed(dressed, 0.55), puffed(row[0], 1), puffed(row[0], 0.5), *row, puffed(row[-1], 0.55), puffed(row[-1], 1), puffed(dressed, 0.5)]
+    """A trick that is only drawn without clothes: they are gone in a cloud before it, and back in another after it."""
+    first, last = cloud(dressed, row[0]), cloud(dressed, row[-1])
+    return [in_cloud(dressed, first, 0.6), first, in_cloud(row[0], first, 0.6), *row, in_cloud(row[-1], last, 0.6), last, in_cloud(dressed, last, 0.6)]
 
 
 def icon(pet: art.Pet, size: int, hue: float | None) -> Image.Image:
@@ -256,10 +294,11 @@ class Figure:
         self.shows = [ready(r, m or ()) for r, m in zip_longest(shows, masks)]
         if newer:
             stand = TURN[0] if self.turns and not pet.flies else STAND.get(pet.name, 0)
-            small = lambda drawings: [d.resize(size, Image.LANCZOS) for d in drawings]
-            for row in in_cells(newer):
-                row = [recolour(c, hue, body) for c in row]
-                self.shows.append(small(undressed(row, recolour(cells[stand], hue, body, cloth[0][stand] if cloth else None)) if pet.wears else row))
+            worn = recolour(cells[stand], hue, body, cloth[0][stand] if cloth else None)
+            props = in_cells(newer.with_name(f"{newer.stem}-props.png"), "L") if hue is not None else []
+            for row, masks in zip_longest(in_cells(newer), props):
+                row = [recolour(c, hue, body, m) for c, m in zip_longest(row, masks or ())]
+                self.shows.append([c.resize(size, Image.LANCZOS) for c in (undressed(row, worn) if pet.wears else row)])
         self.moves = ready(moves, moves_cloth) if moves else self.cells[:ROUND]
         self.dot, self.thick = dot, THICK.get(pet.name, 0.62)
         self.beat, self.stand = BEATS.get(pet.name, 2), TURN[0] if self.turns else STAND.get(pet.name, 0) if self.framed else 0

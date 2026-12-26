@@ -16,7 +16,7 @@ from PIL import ImageDraw
 
 from . import art
 from .bubble import Bubble, Card, Line, lowest
-from .figure import DOT, ROUND, Figure
+from .figure import DOT, ROUND, SHOWN, Figure
 from .ground import Track, strips
 from .motion import GROUNDED, JUMP, RISING, STRIDE, STRIDES, STROLL, TRICKS, Motion, Pose, speed
 from .win import Space, Sprite, away_seconds, keep_above_taskbar, monitors, pixels
@@ -38,6 +38,8 @@ log = logging.getLogger("peddy")
 
 class PetWindow:
     """`app` is the App: it gives the items, scale, fonts, theme and settings."""
+
+    motion: Motion | None = None      # until it is on the screen
 
     def __init__(self, app, pet: art.Pet, hue: float | None = None) -> None:
         self.app, self.pet, self.sprite = app, pet, None
@@ -78,6 +80,7 @@ class PetWindow:
                                  stride=STRIDES.get(pet.name, STRIDE) if ours else STRIDE,
                                  stroll=STROLL.get(pet.name, 1) if ours else 1, drawn=len(self.figure.moves) > ROUND, newer=self.figure.newer,
                                  grounded=GROUNDED.get(pet.name, ()) if ours else (), rising=RISING.get(pet.name, ()) if ours else ())
+            self.teach()
             self.look()
         except Exception:
             top.destroy()
@@ -110,10 +113,15 @@ class PetWindow:
             old.close()
             self.top.geometry(f"{figure.side}x{figure.side}")
         self.figure, self.side = figure, figure.side
-        if hasattr(self, "motion"):         # a coat may have fewer tricks
-            self.motion.shows, self.motion.newer, self.motion.trick_u = len(figure.shows), figure.newer, None
+        if self.motion:
+            self.teach()
         self.frames: dict[tuple, bytes] = {}
         self.kept = min(KEPT, max(60, KEPT_BYTES // (4 * self.side ** 2)))
+
+    def teach(self) -> None:
+        """The tricks of the figure it has now."""
+        f = self.figure
+        self.motion.learn(len(f.shows), f.newer, len(f.shows[-1]) if f.newer else SHOWN)
 
     # ---- where it is ---------------------------------------------------------------------------
 

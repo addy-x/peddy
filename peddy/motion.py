@@ -163,7 +163,7 @@ TRICKS = {"Bonk": Trick(1.3, _somersault), "Donut": Trick(2.0, _wheel), "Tank": 
 JUMP = Trick(1.0, _jump)
 GROUNDED = {"Manto": (1,), "Twirl": (0,), "Zip": (0, 1)}    # flyers' newer tricks with soil, water or shells on the ground
 RISING = {"Nimbus": (0,)}      # newer tricks in which the pet goes up and comes down again
-SHOW = 2.4                # seconds a row of drawings for a trick takes in a pet of your own
+SHOW = 2.4                # seconds a row of 16 drawings for a trick takes, of a newer one or in a pet of your own
 
 
 # ---- everyday moving -----------------------------------------------------------------------------
@@ -188,6 +188,7 @@ class Motion:
         self.drawn = drawn       # its drawings already go up and down and sway with each step
         self.stay = False        # it walks, looks around and does its tricks in one place
         self.newer, self.grounded, self.rising = newer, grounded, rising    # its tricks are `trick` and the rows of drawings
+        self.show_s = SHOW       # longer while its clothes go and come back in clouds
         self.shows, self.show = shows, 0     # how many tricks are rows of drawings, and which one it does now
         self.rng = rng or random.Random()
         self.goal: float | None = None
@@ -244,7 +245,16 @@ class Motion:
                 self.show = self.rng.randrange(self.shows + self.newer)
             self.trick_u, self.look = 0.0, 1 if self.face >= 0 else -1
 
+    def learn(self, shows: int, newer: bool, drawings: int) -> None:
+        """It looks different now: how many tricks are rows of drawings, and how many of these are in one. A trick that has not
+        the same drawings any more is over, so it never goes on without clothes."""
+        seconds = SHOW * drawings / 16
+        if (shows, newer, seconds) != (self.shows, self.newer, self.show_s):
+            self.trick_u = None
+        self.shows, self.newer, self.show_s = shows, newer, seconds
+
     def showing(self) -> bool:
+        """It does a trick that is a row of drawings."""
         return self.trick_u is not None and self.show < self.shows
 
     def choose(self, left: float, right: float) -> None:
@@ -315,7 +325,7 @@ class Motion:
                 self.do_trick()
         if self.trick_u is None:
             return Act()
-        self.trick_u += dt / (SHOW if self.shows and (self.trick is JUMP or self.newer and self.showing()) else self.trick.seconds)
+        self.trick_u += dt / (self.show_s if self.shows and (self.trick is JUMP or self.newer and self.showing()) else self.trick.seconds)
         if self.trick_u >= 1:
             self.trick_u, self.trick_in = None, self.rng.uniform(*TRICK_EVERY)
             return Act()
