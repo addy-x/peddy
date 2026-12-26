@@ -9,6 +9,8 @@ so that a picked colour leaves that alone.
 
 A new set needs a line in art.OUTFITS first. Hugo and Lime have no sheets, so they have no clothes yet.
 """
+import io
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -22,6 +24,7 @@ from peddy import art, figure
 STAR = Path(__file__).with_name("star.png")    # Gemini's mark, how much of its white is in each pixel
 STAR_IN = 163                                  # how far the mark begins from the right and from the bottom, in every sheet
 TWO_STARS = (("09-chuseok", "nimbus.png"),)     # these have a small mark as well, beside the drawing
+OLDER = {("11-autumn", "inky-cheese.png"): (10, "7141d8c")}    # a drawing that was better in an older commit of the sheet
 HIDES = "moth", "coco"      # sheets where Gemini left out a wing or a tail here and there that the cape does not cover
 
 
@@ -114,17 +117,26 @@ def with_light(cells: list[Image.Image], colours: dict) -> list[Image.Image]:
 
 
 def with_disc(img: Image.Image, plain: Image.Image) -> Image.Image:
-    """The spinning propeller as in the drawing without clothes, where the background showed through it."""
+    """The spinning propeller as in the drawing without clothes, where the background showed through it. What is in front of
+    it, like the sticks of Pepero Day, stays: that has a strong colour, and what is seen through the propeller has not."""
     r, g, b, a = plain.split()
     disc = ImageChops.multiply(bright(ImageChops.darker(ImageChops.darker(r, g), b), 170), bright(a, 200))
     left, top, right, bottom = plain.getbbox()
     ImageDraw.Draw(disc).rectangle((0, top + (bottom - top) // 3, *disc.size), fill=0)      # its feet are light too
-    out = img.copy()
     left, top, right, bottom = disc.getbbox()
-    ring = Image.new("L", disc.size)
+    ring, near = Image.new("L", disc.size), Image.new("L", disc.size)
     ImageDraw.Draw(ring).ellipse((left - 4, top - 4, right + 3, bottom + 3), fill=255)
+    ImageDraw.Draw(near).ellipse((left - 8, top - 8, right + 7, bottom + 3), fill=255)
+    ImageDraw.Draw(near).rectangle((0, (top + bottom) // 2, *near.size), fill=0)
+    h, s, _ = img.convert("RGB").convert("HSV").split()
+    front = ImageChops.multiply(bright(s, 120), bright(img.getchannel("A"), 128))
+    front = ImageChops.multiply(front, h.point(lambda v: 255 * (not 70 < v < 120 and not 175 < v < 225)))     # green or purple
+    front = front.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(7)).filter(ImageFilter.MaxFilter(5))
+    ImageDraw.Draw(front).rectangle((0, bottom - 2, *front.size), fill=0)
+    out = img.copy()
+    out.paste((0, 0, 0, 0), mask=near)
     out.paste(plain, mask=ring)
-    ImageDraw.Draw(out).rectangle((0, 0, out.width, top - 5), fill=(0, 0, 0, 0))
+    out.paste(img, mask=ImageChops.multiply(front, ImageChops.lighter(ring, near)))
     return out
 
 
@@ -191,6 +203,8 @@ def cloth(imgs: list[Image.Image], plains: list[Image.Image]) -> list[Image.Imag
 def rows_of(path: Path, source: str) -> tuple[Image.Image, Image.Image]:
     """The row of drawings, and the row of masks of their clothes."""
     plain, bare, colours, lines = cells_of(source), BARE.get(source, ()), PETS[source][1], LINES.get(source, 3)
+    if older := OLDER.get(path.parts[-2:]):
+        old = subprocess.run(["git", "show", f"{older[1]}:./{path.name}"], cwd=path.parent, stdout=subprocess.PIPE, check=True).stdout
     sheet = without_star(Image.open(path).convert("RGB"))
     if path.parts[-2:] in TWO_STARS:
         sheet.paste(sheet.getpixel((3, 3)), (sheet.width - 90, sheet.height - 90, sheet.width, sheet.height))
@@ -200,6 +214,9 @@ def rows_of(path: Path, source: str) -> tuple[Image.Image, Image.Image]:
         sheet = sheet.convert("RGBa").resize(size, Image.BOX if sheet.width % size[0] == 0 else Image.LANCZOS).convert("RGBA")
         return drawn(sheet, {}, lines)
     cells = cells_in(cut_clothes(sheet, OWN.get(source, 0)))
+    if older:
+        sheet = without_star(Image.open(io.BytesIO(old)).convert("RGB"))
+        cells[older[0]] = cells_in(cut_clothes(sheet, OWN.get(source, 0)))[older[0]]
     assert len(cells) == len(plain) and all(c.getbbox() for c in cells)
     cells = [nudged(c, p) for c, p in zip(cells, plain)]
     if colours:
