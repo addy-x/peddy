@@ -25,6 +25,7 @@ STAR = Path(__file__).with_name("star.png")    # Gemini's mark, how much of its 
 STAR_IN = 163                                  # how far the mark begins from the right and from the bottom, in every sheet
 TWO_STARS = (("09-chuseok", "nimbus.png"),)     # these have a small mark as well, beside the drawing
 OLDER = {("11-autumn", "inky-cheese.png"): (10, "7141d8c")}    # a drawing that was better in an older commit of the sheet
+HUE = 12                    # of 256, how far a shade of the same colour can be
 HIDES = "moth", "coco"      # sheets where Gemini left out a wing or a tail here and there that the cape does not cover
 
 
@@ -169,9 +170,10 @@ def shades(imgs: list[Image.Image], masks: list[Image.Image]) -> dict:
     return out
 
 
-def cloth(imgs: list[Image.Image], plains: list[Image.Image]) -> list[Image.Image]:
+def cloth(imgs: list[Image.Image], plains: list[Image.Image], shaded: bool) -> list[Image.Image]:
     """White where a drawing is not the pet itself. That can only be where it differs from the one without clothes, also from
-    what is a pixel beside it. There the colour tells: is it one of the pet, or one of what reaches out over the pet?"""
+    what is a pixel beside it. There the colour tells: is it one of the pet, or one of what reaches out over the pet? Where
+    Gemini gave a pet other shades (`shaded`), the same hue in the same place is the pet too."""
     flat = lambda i: Image.alpha_composite(Image.new("RGBA", i.size, (0, 255, 0, 255)), i).convert("RGB")
     other, outside = [], []
     for img, plain in zip(imgs, plains):
@@ -181,6 +183,13 @@ def cloth(imgs: list[Image.Image], plains: list[Image.Image]) -> list[Image.Imag
                 far = ImageChops.difference(a, ImageChops.offset(b, dx, dy)).split()
                 far = ImageChops.add(ImageChops.add(far[0], far[1]), far[2])
                 least = ImageChops.darker(least, far) if least else far
+        if shaded:
+            (h, s, v), (h2, s2, v2) = a.convert("HSV").split(), b.convert("HSV").split()
+            hue = ImageChops.difference(h, h2)
+            same = ImageChops.darker(hue, ImageChops.invert(hue)).point(lambda d: 255 * (d <= HUE))
+            for band in (s, s2, v, v2):
+                same = ImageChops.multiply(same, bright(band, 70))
+            least = ImageChops.subtract(least, same)
         other.append(ImageChops.multiply(bright(least, 45), bright(img.getchannel("A"), 0)))
         outside.append(ImageChops.subtract(other[-1], bright(plain.getchannel("A"), 0).filter(ImageFilter.MaxFilter(5))))
     pet, clothes = shades(plains, [bright(p.getchannel("A"), 200) for p in plains]), shades(imgs, outside)
@@ -225,7 +234,7 @@ def rows_of(path: Path, source: str) -> tuple[Image.Image, Image.Image]:
              for n, (c, p) in enumerate(zip(cells, plain))]
     at, side = places(plain), figure.CELL
     masks = Image.new("L", (len(cells) * side, side))
-    for n, (mask, (x, y)) in enumerate(zip(cloth(cells, plain), at)):
+    for n, (mask, (x, y)) in enumerate(zip(cloth(cells, plain, bool(colours)), at)):
         masks.paste(mask.crop((x, y, x + side, y + side)), (n * side, 0))
     return in_a_row(cells, at), masks
 
