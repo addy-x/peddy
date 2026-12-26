@@ -440,7 +440,8 @@ def run_tray(app: App):
                          checked=lambda it: app.shown(), default=True),
         pystray.MenuItem("캐릭터", pystray.Menu(pet_items)),
         pystray.MenuItem("색", pystray.Menu(lambda: map(colour_item, app.colours()))),
-        pystray.MenuItem("옷", pystray.Menu(*map(outfit_item, (BY_MONTH, BARE, *art.OUTFITS)))),
+        pystray.MenuItem("옷", pystray.Menu(*map(outfit_item, (BY_MONTH, BARE, *art.OUTFITS))),
+                         visible=lambda it: art.CLOTHES.is_dir()),       # it can be installed without them
         pystray.MenuItem("모양", pystray.Menu(style_item("부드럽게", "smooth"), style_item("도트", "dots"))),
         pystray.MenuItem("크기", pystray.Menu(*map(size_item, pet.GROWN))),
         pystray.MenuItem("펫 속도", pace_menu("pet_pace")),

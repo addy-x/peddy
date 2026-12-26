@@ -1,7 +1,8 @@
 """Where Peddy-Setup.exe starts: it unpacks the app it carries and installs it with install.ps1.
 
-  Peddy-Setup.exe       asks, installs, and asks whether to start it
-  Peddy-Setup.exe /S    only installs, without asking (exit code 0: done, anything else: not)
+  Peddy-Setup.exe               asks whether to install it, and its outfits too, installs, and asks whether to start it
+  Peddy-Setup.exe /S            only installs, with the outfits, without asking (exit code 0: done, anything else: not)
+  Peddy-Setup.exe /NoOutfits    leaves the outfits out, which are most of its size; also with /S
 """
 import ctypes
 import os
@@ -17,12 +18,31 @@ NAME = "Peddy"
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 TARGET = Path(os.environ["LOCALAPPDATA"]) / "Programs" / NAME
 SYSTEM = Path(os.environ["SystemRoot"])
-OK_CANCEL, YES_NO, ERROR, INFO, FOREGROUND = 0x1, 0x4, 0x10, 0x40, 0x10000
-PRESSED_OK, PRESSED_YES = 1, 6
+OK_CANCEL, YES_NO_CANCEL, YES_NO, ERROR, QUESTION, INFO, FOREGROUND = 0x1, 0x3, 0x4, 0x10, 0x20, 0x40, 0x10000
+PRESSED_OK, PRESSED_YES, PRESSED_NO = 1, 6, 7
+OUTFITS = "peddy/frames/outfits/"       # in the payload; without this folder the app leaves out its menu of outfits
 
 
 def ask(text: str, kind: int) -> int:
     return ctypes.windll.user32.MessageBoxW(None, text, f"{NAME} {__version__} 설치", kind | FOREGROUND)
+
+
+def files(payload: zipfile.ZipFile, outfits: bool) -> list[zipfile.ZipInfo]:
+    return [i for i in payload.infolist() if outfits or OUTFITS not in i.filename]
+
+
+def size(payload: zipfile.ZipFile, outfits: bool) -> str:
+    """How much of the disk the app takes, counted from what is in the payload."""
+    return f"약 {round(sum(i.file_size for i in files(payload, outfits)) / 2**20)}MB"
+
+
+def wants_outfits(payload: zipfile.ZipFile) -> bool | None:
+    """None: rather not install at all."""
+    pressed = ask("달마다 갈아입는 옷도 설치할까요?\n\n"
+                  f"예: 옷까지 설치 ({size(payload, True)})\n"
+                  f"아니요: 옷 없이 설치 ({size(payload, False)})\n\n"
+                  "옷 없이 설치하면 펫이 늘 원래 모습이에요. 나중에 다시 설치하면 바꿀 수 있어요.", YES_NO_CANCEL | QUESTION)
+    return {PRESSED_YES: True, PRESSED_NO: False}.get(pressed)
 
 
 def install(source: str) -> "subprocess.CompletedProcess[bytes]":
@@ -33,16 +53,22 @@ def install(source: str) -> "subprocess.CompletedProcess[bytes]":
 
 
 def main() -> int:
-    quiet = any(a.lower() in ("/s", "/silent") for a in sys.argv[1:])
+    given = {a.lower() for a in sys.argv[1:]}
+    quiet, outfits = bool(given & {"/s", "/silent"}), "/nooutfits" not in given
     if not quiet and ask(f"{NAME} {__version__}을 설치할까요? 10초쯤 걸려요.\n\n설치 위치: {TARGET}\n"
                          "켜져 있으면 끄고 바꿔요. 쓰던 설정은 그대로 남아요.\n"
                          "설치하면 Windows에 로그인할 때 저절로 켜져요. 트레이 메뉴에서 끌 수 있어요.",
                          OK_CANCEL | INFO) != PRESSED_OK:
         return 1
+    payload = zipfile.ZipFile(HERE / "payload.zip")
+    if not quiet and outfits:
+        outfits = wants_outfits(payload)
+        if outfits is None:
+            return 1
     ctypes.windll.kernel32.SetDllDirectoryW(None)   # or PowerShell would look for DLLs in this file's own folder
     with tempfile.TemporaryDirectory(prefix="setup-") as folder:
-        with zipfile.ZipFile(HERE / "payload.zip") as z:
-            z.extractall(folder)
+        with payload:
+            payload.extractall(folder, files(payload, outfits))
         done = install(folder)
     if quiet:
         return done.returncode

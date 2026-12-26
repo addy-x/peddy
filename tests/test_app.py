@@ -446,3 +446,13 @@ def test_the_menu_of_outfits(make, on, monkeypatch, tmp_path):
     monkeypatch.setattr(art, "CLOTHES", tmp_path)
     a.pick_pet("Hugo")
     assert [n for n, i in items.items() if i.enabled] == ["자동", "안 입음"]       # as if it had no clothes
+    outfits = next(i for i in kept[0].items if i.text == "옷")
+    assert outfits.visible
+    monkeypatch.setattr(art, "CLOTHES", tmp_path / "left out")       # installed without them
+    assert not outfits.visible
+    for day in ((2026, 12, 25), (2027, 11, 8)):
+        on(*day)
+        a.pick_outfit("산타")                # from before
+        assert wears(a) == ""
+        a.pick_outfit(app.BY_MONTH)
+        assert all(wears(a, name) == "" for name in a.pets)
