@@ -14,9 +14,9 @@ def test_all_but_hugo_and_lime_have_them():
     assert len(NEW) == 16 and set(PETS) - set(NEW) == {"Hugo", "Lime"}
 
 
-@pytest.mark.parametrize("name", NEW)
-def test_drawings(name):
-    rows = figure.in_cells(figure.tricks_file(PETS[name]))
+@pytest.mark.parametrize("pet", [PETS[n] for n in NEW] + [art.coated(PETS["Inky"], c) for c in art.COATS["Inky"]], ids=lambda p: p.path.stem)
+def test_drawings(pet):
+    rows = figure.in_cells(figure.tricks_file(pet))
     assert [len(r) for r in rows] == [figure.SHOWN] * 2
     for cell in (c for r in rows for c in r):
         box = cell.getchannel("A").point(figure.slope(40, 41)).getbbox()
@@ -30,8 +30,12 @@ def test_clothes_go_in_a_puff_and_come_back(name):
     assert worn.shows[0][3].tobytes() == bare.shows[0][0].tobytes()
 
 
-def test_a_coat_has_none():
-    assert figure.Figure(art.coated(PETS["Inky"], "치즈"), 60, 42).shows == []
+@pytest.mark.parametrize("coat", art.COATS["Inky"])
+def test_a_coat_has_its_own(coat):
+    pet = art.coated(PETS["Inky"], coat)
+    bare, black = figure.Figure(pet, 60, 42), figure.Figure(PETS["Inky"], 60, 42)
+    assert [len(r) for r in bare.shows] == [16, 16] and bare.shows[0][5].tobytes() != black.shows[0][5].tobytes()
+    assert [len(r) for r in figure.Figure(art.dressed(pet, "산타"), 60, 42).shows] == [22, 22]
 
 
 def test_the_old_trick_stays_one_of_three():

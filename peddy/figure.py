@@ -155,9 +155,10 @@ def clothes_files(pet: art.Pet) -> tuple[Path, Path]:
 
 
 def tricks_file(pet: art.Pet) -> Path | None:
-    """The drawings of its newer tricks, from the sheets in docs/winter-art/tricks of the branch winter-art. A coat has none."""
-    file = FRAMES / "tricks" / f"{pet.path.stem}.png"
-    return file if pet.path.parent == art.BUILT_IN and file.is_file() else None
+    """The drawings of its newer tricks, from the sheets in docs/winter-art/tricks of the branch winter-art."""
+    folder = {art.BUILT_IN: FRAMES / "tricks", art.BUILT_IN / "coats": FRAMES / "tricks" / "coats"}.get(pet.path.parent)
+    file = folder / f"{pet.path.stem}.png" if folder else None
+    return file if file and file.is_file() else None
 
 
 def puffed(img: Image.Image, much: float) -> Image.Image:
