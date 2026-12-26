@@ -319,7 +319,7 @@ def test_it_dresses_for_the_month(make, on):
         months.append(wears(a))
     assert months == ["newyear", "hanbok", "school", "blossom", "carnation", "rain", "beach", "summer", "chuseok", "halloween", "autumn"]
     on(2027, 2, 1)
-    assert wears(a, "Echo") == "" and wears(a, "Hugo") == ""        # no drawings: as it is
+    assert wears(a, "Echo") == "hanbok" and wears(a, "Hugo") == ""        # no drawings: as it is
 
 
 def test_an_outfit_for_some_days_goes_before_that_of_the_month(make, on, monkeypatch, tmp_path):
@@ -432,6 +432,8 @@ def test_the_menu_of_outfits(make, on, monkeypatch):
     items = {i.text: i for i in next(i for i in kept[0].items if i.text == "옷").submenu.items}
     assert list(items) == ["자동", "안 입음", *art.OUTFITS] and len(items) == 16
     assert [n for n, i in items.items() if i.checked] == ["자동"]
-    assert [i.enabled for i in items.values()] == [True, True] + [a.has(n) for n in art.OUTFITS] and a.has("산타") and not a.has("설날 한복")
+    assert [i.enabled for i in items.values()] == [True] * len(items)
     items["안 입음"](None)
     assert [n for n, i in items.items() if i.checked] == ["안 입음"]
+    a.pick_pet("Hugo")
+    assert [n for n, i in items.items() if i.enabled] == ["자동", "안 입음"]       # it has no clothes
