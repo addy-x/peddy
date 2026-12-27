@@ -24,6 +24,18 @@ function Remove-Tree([string]$path) {
     if (Test-Path -LiteralPath $path) { Retry { Remove-Item -LiteralPath $path -Recurse -Force } }
 }
 
+# 폴더의 이름을 한 번에 바꾼다. Move-Item은 안의 파일이 하나라도 잡혀 있으면 빈 폴더를 남기고,
+# 다음번에는 그 안으로 옮기려다 또 막혀서 다시 해 봐도 늘 실패한다 (PowerShell 5.1).
+function Move-Folder([string]$from, [string]$to) { Retry { [IO.Directory]::Move($from, $to) } }
+
+# 쓰던 폴더를 치우고 새 폴더를 그 자리에 놓는다. 끝까지 안 되면 쓰던 것이 제자리에 있다.
+function Switch-Folder([string]$dir, [string]$new, [string]$old) {
+    Remove-Tree $old
+    $had = Test-Path -LiteralPath $dir
+    if ($had) { Move-Folder $dir $old }
+    try { Move-Folder $new $dir } catch { if ($had) { Move-Folder $old $dir }; throw }
+}
+
 function Get-App { Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object Path -eq $exe }
 
 # 켜져 있으면 스스로 끝내 달라고 알리고(0.13.0부터 알아듣는다, peddy\app.py), 5초가 지나면 끈다.
@@ -58,17 +70,13 @@ if (-not (Test-Path -LiteralPath "$built\$name.exe")) { throw "먼저 packaging\
 # 새 파일을 옆에 다 복사한 다음에 앱을 끄고 바꾼다. 실패하면 쓰던 것이 그대로 남는다.
 $new, $old = "$dir.new", "$dir.old"
 New-Item -ItemType Directory -Force (Split-Path $dir) | Out-Null
-if ((Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $dir)) { Move-Item -LiteralPath $old -Destination $dir }   # 지난번에 바꾸다 끊겼다
+if ((Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $dir)) { Move-Folder $old $dir }   # 지난번에 바꾸다 끊겼다
 try {
     Remove-Tree $new
     Copy-Item -LiteralPath $built -Destination $new -Recurse
     Copy-Item -LiteralPath $PSCommandPath -Destination "$new\install.ps1"
     Stop-App
-    Remove-Tree $old
-    $had = Test-Path -LiteralPath $dir
-    if ($had) { Retry { Move-Item -LiteralPath $dir -Destination $old } }
-    try { Retry { Move-Item -LiteralPath $new -Destination $dir } }
-    catch { if ($had) { Move-Item -LiteralPath $old -Destination $dir }; throw }
+    Switch-Folder $dir $new $old
 } catch {
     try { Remove-Tree $new } catch { }
     throw
