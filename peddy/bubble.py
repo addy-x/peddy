@@ -270,7 +270,7 @@ class Bubble:
         """What will be seen while it is installed."""
         if job.phase != "install":
             return ""
-        return " · 잠깐 사라졌다 돌아와요" if job.app.name == "Peddy" else " · 저장하고 잠깐 닫아요" if job.app.closes_itself else ""
+        return " · 잠깐 사라졌다 돌아와요" if job.app.name == "Peddy" else f" · {job.app.closing}" if job.app.closing else ""
 
     def write(self, x: int, y: int, words: str, font, fill: str, **more) -> int:
         return self.cv.create_text(x, y, text=words, **{"anchor": "nw", "font": font, "fill": fill, **more})

@@ -152,6 +152,15 @@ def test_hotzone_is_found_where_it_was_unpacked(pc):
     assert "Hotzone Converter" not in pc.look()
 
 
+def test_hotzone_can_be_updated_once_it_is_installed(pc, tmp_path):
+    exe = pc.put("Tools", HOTZONE.exe, "0.3.0")         # the unpacked one can stay there
+    pc.keys[RUN] = {"HotzoneConverter": f'"{exe}"'}
+    find = Finder(lambda key: pc.keys.get(key, {}), pc.versions.__getitem__, tmp_path)
+    assert find()["Hotzone Converter"] == "0.3.0" and find.folder(HOTZONE) is None      # only "다운로드"
+    installed = pc.install(HOTZONE, "0.4.0")
+    assert find()["Hotzone Converter"] == "0.4.0" and find.folder(HOTZONE) == installed.parent
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="the registry and the version of a program")
 def test_on_windows():
     import winreg
