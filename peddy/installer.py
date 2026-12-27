@@ -36,7 +36,7 @@ ROOM = 6                        # times the download: the zip, what is in it, th
 STALLED_S = 30                  # without a byte
 SETUP_S = 600                   # an installer takes about ten seconds
 TIDY_S = 60
-OPEN = 2                        # what Memos' installer returns if Memos could not be closed, e.g. with a text it cannot save
+OPEN = 2                        # what an installer returns if its app could not be closed, e.g. Memos with a text it cannot save
 SAID = ("#0068d9", "#4da3ff")   # an update that is done
 BAD = ("#d01f17", "#ff6961")
 NO_NETWORK, NO_ROOM = "인터넷이 끊겼어요", "디스크에 자리가 부족해요"
@@ -69,6 +69,7 @@ class Job:
     why: str = ""
     version: str = ""
     was_on: bool = False
+    vain: bool = False          # its installer said that it is open, but it did not look so
     setup: Path | None = None   # the checked installer
     sha256: str = ""            # of that
     cancel: threading.Event = field(default_factory=threading.Event)
@@ -332,9 +333,11 @@ class Installer:
             raise
         self._settle(app)
         log.info("the installer of %s returned %s", app.name, code)
-        if code == OPEN and app.closes_itself:
-            job.phase = "open"
-            return False
+        if code == OPEN and app.closing:
+            vain, job.vain = job.vain, not win.running(app.mutex)
+            if not (vain and job.vain):         # it may have been closed just now, but not twice in a row
+                job.phase = "open"
+                return False
         if code or updates.newer(job.version, self.news.find.version(app) or "0"):
             raise Failed(NOT_INSTALLED, page=True)
         self._drop(app)
@@ -421,7 +424,7 @@ class Installer:
             if page:
                 self.open_page(job.app.page)
         else:
-            self.say(Line(f"{name}를 닫으면 업데이트할게요", "저장하지 못한 글이나 설정이 있는지 봐 주세요", SAID))
+            self.say(Line(f"{name}를 닫으면 업데이트할게요", job.app.still_on, SAID))
 
 
 def updated(app: App, version: str) -> Line:

@@ -56,7 +56,8 @@ class App:
     setup: str = ""     # the installer in its releases, as <setup>.zip with <setup>.exe in it; "" if it has none
     mutex: str = ""     # there while the app runs
     options: tuple[str, ...] = ()       # to start it again just as it was
-    closes_itself: bool = False         # its installer asks it to save and end, and says so if it did not
+    closing: str = ""   # if its installer asks it to end by itself: what is said meanwhile, and what to look at if it did not
+    still_on: str = ""
     fragile: bool = False               # its installer does not put the old version back when it fails
 
     @property
@@ -79,9 +80,11 @@ APPS = (PEDDY,
         App("AI Battery", "ai-battery", "남은 AI 사용량이 말풍선에 나와요", "AI Battery.exe", "AI Battery",
             setup="AI-Battery-Setup", mutex=r"Local\ai-battery-widget", options=("--autostart",), fragile=True),
         App("Memos", "Memos", "화면에 띄워 두고 쓰는 스티커 메모", "Memos.exe", "MemoitApp", "memos.png",
-            setup="Memos-Setup", mutex=r"Local\MemoitApp_SingleInstance", closes_itself=True),
+            setup="Memos-Setup", mutex=r"Local\MemoitApp_SingleInstance",
+            closing="저장하고 잠깐 닫아요", still_on="저장하지 못한 글이나 설정이 있는지 봐 주세요"),
         App("Hotzone Converter", "hotzone-converter", "끌어 놓으면 파일 형식을 바꿔요", "HotzoneConverter.exe",
-            "HotzoneConverter", "hotzone.png"))
+            "HotzoneConverter", "hotzone.png", setup="Hotzone-Converter-Setup", mutex=r"Local\HotzoneConverter_SingleInstance",
+            closing="변환이 끝나면 잠깐 닫아요", still_on="변환이 끝났는지 봐 주세요"))
 
 
 @dataclass(frozen=True)
@@ -166,8 +169,8 @@ def program(command) -> Path | None:
 
 class Finder:
     """Peddy, AI Battery and Memos are installed by install.ps1, which enters them among the installed apps with their
-    version. Hotzone Converter is only unpacked, anywhere: it enters itself among the Run entries, and if you switched
-    that off its log still says where it was. A Memos from before 4.0.0 was a single file, also found by its Run entry."""
+    version, and so does the installer of Hotzone Converter. Up to 0.3.0 that was only unpacked, anywhere: it enters itself
+    among the Run entries, and if you switched that off its log still says where it was. A Memos from before 4.0.0 was a single file, also found by its Run entry."""
 
     def __init__(self, values=None, version_of=None, local: Path | None = None, here: Path | None = None) -> None:
         from . import win
@@ -206,10 +209,10 @@ class Finder:
         yield program(self.values(RUN).get(app.run))
         if app.repo == "hotzone-converter":
             yield self.logged()
-            yield Path(r"C:\Tools\HotzoneConverter") / app.exe      # where its README suggests to put it
+            yield Path(r"C:\Tools\HotzoneConverter") / app.exe      # where its README suggested to put it
 
     def logged(self) -> Path | None:
-        """Hotzone Converter writes down where it is when it enters itself among the Run entries."""
+        """An unpacked Hotzone Converter writes down where it is when it enters itself among the Run entries."""
         try:
             text = (self.local / "HotzoneConverter" / "hotzone.log").read_text("utf-8", errors="replace")
         except OSError:

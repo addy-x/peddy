@@ -311,6 +311,35 @@ def test_memos_that_cannot_be_closed_is_replaced_once_it_is(pc):
     assert pc.ran[1:] == [("Memos-Setup.exe", "/S"), ("Memos.exe",)]
 
 
+def test_hotzone_converter_ends_by_itself_after_a_conversion(pc):
+    pc.put(HOTZONE, "0.4.0")
+    pc.offer(HOTZONE, "0.5.0")
+    pc.on.add(HOTZONE.mutex)
+    pc.codes["Hotzone Converter"] = 2       # the conversion took too long
+    pc.installer.begin(HOTZONE)
+    assert pc.idle() and pc.phase(HOTZONE) == "open"
+    assert pc.said[0].title == "Hotzone Converter를 닫으면 업데이트할게요" and "변환" in pc.said[0].text
+    pc.on.clear()
+    pc.codes["Hotzone Converter"] = 0
+    pc.installer.tick()
+    assert pc.idle() and pc.news.installed["Hotzone Converter"] == "0.5.0"
+    assert pc.ran == [("Hotzone-Converter-Setup.exe", "/S")] * 2 + [("HotzoneConverter.exe",)]
+
+
+def test_one_that_is_said_to_be_open_but_is_not(pc):
+    """E.g. an unpacked 0.3.0 runs beside the installed one, which Peddy cannot see. It is not tried forever."""
+    pc.put(HOTZONE, "0.4.0")
+    pc.offer(HOTZONE, "0.5.0")
+    pc.codes["Hotzone Converter"] = 2
+    pc.installer.begin(HOTZONE)
+    assert pc.idle() and pc.phase(HOTZONE) == "open"        # it may have been closed just now
+    for _ in range(4):
+        pc.installer.tick()
+        assert pc.idle()
+    assert pc.phase(HOTZONE) == "failed" and len(pc.ran) == 2 and pc.pages == [HOTZONE.page]
+    assert pc.news.find()["Hotzone Converter"] == "0.4.0"
+
+
 def test_a_checked_file_that_was_changed_while_it_waited(pc):
     pc.offer(MEMOS, "4.2.0")
     pc.on.add(MEMOS.mutex)
