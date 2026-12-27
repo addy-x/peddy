@@ -11,7 +11,7 @@ Peddy는 [MIT License](LICENSE)입니다. (Copyright (c) 2026 ADER) 설치 파�
 | [Tcl/Tk](https://www.tcl-lang.org) | 창 | TCL/TK | `Tcl-Tk-license.terms.txt` |
 | [PyInstaller](https://pyinstaller.org) | 실행 파일 만들기 | GPL-2.0-or-later, 만든 앱에는 적용하지 않는 예외 있음 | `PyInstaller-COPYING.txt` |
 
-전문은 설치한 뒤 `%LOCALAPPDATA%\Programs\Peddy\licenses`에서 볼 수 있습니다. `packaging/build.py`가 빌드에 쓴 버전의 것을 모아 넣습니다.
+전문은 설치한 뒤 `%LOCALAPPDATA%\Programs\Peddy\licenses`에서 볼 수 있습니다. `packaging/build.py`가 빌드에 쓴 버전의 것을 모아 넣습니다. 빌드한 Python에 없는 글은 [packaging/licenses](packaging/licenses)의 사본을 쓰고, 버전이 다르면 그 글의 첫 줄에 적습니다.
 
 ## pystray를 바꿔 쓰려면
 

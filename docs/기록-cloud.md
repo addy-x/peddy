@@ -28,7 +28,7 @@ Addy가 시안을 보고 "이대로 만들어 줘", 이어서 버튼을 `업데�
 
 릴리스 없이 합니다. 번호만 다른 시험판 둘(0.12.1과 0.12.2)을 만들고, `packaging/try_update.py`가 이 PC 안에서 GitHub 대신 답합니다. AI Battery와 Memos는 옛 버전을 깔지 않습니다. 설치된 앱 목록에 적힌 번호만 낮춰, 지금 릴리스를 다시 설치하게 합니다. 옛 Memos가 메모를 건드릴 일이 없습니다.
 
-1. **준비.** 쓰던 저장소는 그대로 두고 옆에 폴더를 하나 더 만듭니다. python.org에서 받은 Python 3.11 이상이 필요합니다(빌드가 그 안의 라이선스 파일을 함께 넣습니다).
+1. **준비.** 쓰던 저장소는 그대로 두고 옆에 폴더를 하나 더 만듭니다. Python 3.11 이상이면 됩니다. 라이선스 글은 그 Python에서 찾고, 없으면 `packaging/licenses`의 사본을 넣습니다.
    ```powershell
    git fetch origin
    git worktree add ..\peddy-update-test origin/new-version-news
@@ -89,7 +89,14 @@ Addy가 시안을 보고 "이대로 만들어 줘", 이어서 버튼을 `업데�
 
 자세한 까닭은 `~\.peddy\peddy.log`에 남습니다. 결과는 `docs/기록-home.md`에 적습니다.
 
+**빌드가 PC를 가리던 것** (집 PC에서 찾음)
+
+`build.py`가 Python 문서의 원문(`Doc/html/_sources/license.rst.txt`)을 꼭 찾았는데, 집 PC의 Python 3.13.3에는 `license.html`만 있어 멈췄습니다. 이제 `packaging/licenses.py`가 원문, html, 저장소의 사본 순서로 찾습니다. `LICENSE.txt`와 Tk의 `license.terms`도 같습니다. 찾는 일은 몇 분 걸리는 빌드보다 먼저 합니다.
+
+- [ ] Python에 든 라이브러리의 글은 3.12.3의 사본만 있음. 3.13 문서가 있는 PC(집 PC)에서 `python packaging/licenses.py`를 실행해 3.13의 사본을 더하기
+
 **릴리스하기 전에**
 
+- [ ] 빌드 끝에 `NOTE:`가 나오지 않는지. 나오면 다른 버전의 라이선스 글이 들어간 것
 - [ ] `docs/images/menu.png`에는 새 메뉴 두 줄이 아직 없음: 다시 만들기
 - [ ] `peddy/__init__.py`의 버전과 CHANGELOG의 "다음 버전" 고치기. README와 `install.ps1`에 적힌 0.13.0도 그 번호와 맞는지

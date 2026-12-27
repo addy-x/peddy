@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import licenses as python_licenses  # noqa: E402
 import PyInstaller.__main__  # noqa: E402
 
 from peddy import __version__, art  # noqa: E402
@@ -32,6 +33,7 @@ VERSION_INFO = """VSVersionInfo(
 
 def main() -> None:
     BUILD.mkdir(exist_ok=True)
+    notes = licenses(BUILD / "licenses")        # first, since the rest takes minutes
     # the default pet; Pillow makes the smaller sizes from it
     icon = BUILD / "peddy.ico"
     art.icon(art.catalog((art.BUILT_IN,))[art.DEFAULT], 256).save(
@@ -48,29 +50,27 @@ def main() -> None:
         "--add-data", f"{ROOT / 'peddy' / 'apps'}{os.pathsep}peddy/apps",
         "--distpath", str(ROOT / "dist"), "--workpath", str(BUILD), "--specpath", str(BUILD),
     ])
-    licenses(ROOT / "dist" / NAME / "licenses")
+    shutil.copytree(BUILD / "licenses", ROOT / "dist" / NAME / "licenses")
     setup_file(VERSION_INFO.format(t=parts, n="Peddy-Setup", v=__version__), icon)
+    for note in notes:
+        print(f"NOTE: {note}")
 
 
-def licenses(folder: Path) -> None:
-    """The licence of this app and of everything packed with it, next to the app. One that is missing stops the build."""
-    python = Path(sys.base_prefix)
-    found = {
-        "LICENSE.txt": ROOT / "LICENSE",
-        "THIRD_PARTY_NOTICES.md": ROOT / "THIRD_PARTY_NOTICES.md",
-        "Python-LICENSE.txt": python / "LICENSE.txt",
-        "Python-included-software.txt": python / "Doc" / "html" / "_sources" / "license.rst.txt",   # OpenSSL and others
-        "Tcl-Tk-license.terms.txt": python / "tcl" / "tk8.6" / "license.terms",
-    }
+def licenses(folder: Path) -> list[str]:
+    """The licence of this app and of everything packed with it. Returns what to tell at the end of the build."""
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+        shutil.copyfile(ROOT / name, folder / (name if "." in name else f"{name}.txt"))
     for name, package, file in (("pystray-COPYING.txt", "pystray", "COPYING"),
                                 ("pystray-COPYING.LGPL.txt", "pystray", "COPYING.LGPL"),
                                 ("Pillow-LICENSE.txt", "pillow", "LICENSE"), ("six-LICENSE.txt", "six", "LICENSE"),
                                 ("PyInstaller-COPYING.txt", "pyinstaller", "COPYING.txt")):
-        found[name] = next(Path(f.locate()) for f in metadata.files(package)
-                           if f.name == file and ".dist-info" in str(f))
-    folder.mkdir()
-    for name, source in found.items():
-        shutil.copyfile(source, folder / name)
+        found = [f.locate() for f in metadata.files(package) or () if f.name == file and ".dist-info" in str(f)]
+        if not found:       # pip always puts it there
+            raise SystemExit(f"{package} has no {file}. Install it with pip: python -m pip install --force-reinstall {package}")
+        shutil.copyfile(found[0], folder / name)
+    return python_licenses.collect(folder)
 
 
 def setup_file(info_text: str, icon: Path) -> None:
