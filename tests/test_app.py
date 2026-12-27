@@ -126,7 +126,7 @@ ANSWER = sources.Item("Claude", ("new",))
 def test_a_click_shows_the_quotas_or_else_the_time(make, monkeypatch, items, shown):
     a, opened = make(), []
     monkeypatch.setattr(pet, "Bubble", lambda owner, full: opened.append(full) or SimpleNamespace(
-        full=full, close=lambda: setattr(owner, "bubble", None)))
+        full=full, buttons=[], close=lambda: setattr(owner, "bubble", None)))
     window = WINDOW.__new__(WINDOW)
     window.app, window.bubble, window.card, window.motion = a, None, None, SimpleNamespace(wake=lambda: None)
     a.items, a.answer = items, None
@@ -143,6 +143,26 @@ def test_a_click_shows_the_quotas_or_else_the_time(make, monkeypatch, items, sho
     a.settings["answers"] = False
     window.click(full=True)
     assert opened[-1] is False
+
+
+def test_new_versions_are_not_said_again_after_they_were_in_the_bubble(make, monkeypatch):
+    new = lambda title: app.Line(title, "", app.theme.NEW)
+    window = WINDOW.__new__(WINDOW)
+    window.app, window.bubble, window.card, window.news, window.motion = make(), None, None, [], SimpleNamespace(wake=lambda: None)
+    window.app.items, window.app.answer = [CLOCK], None
+    other = app.Line("Gemini", "50%", ("#000000", "#ffffff"))
+    for line in (new("Peddy"), other, new("two")):      # nobody was there to hear the first one
+        window.announce(line)
+    assert [n[0].title for n in window.news] == ["Gemini", "two"]
+    buttons = []
+    monkeypatch.setattr(pet, "Bubble", lambda owner, full: SimpleNamespace(
+        full=full, buttons=buttons, close=lambda: setattr(owner, "bubble", None)))
+    window.click()
+    assert len(window.news) == 2
+    window.click()
+    buttons.append("받기")
+    window.click()
+    assert [n[0].title for n in window.news] == ["Gemini"]
 
 
 def test_the_last_answer_is_kept_until_it_is_switched_off(monkeypatch):

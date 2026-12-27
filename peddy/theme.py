@@ -20,6 +20,8 @@ class Theme:
 DARK = Theme(True, bg="#1c1c1e", border="#3a3a3c", text="#f5f5f7", track="#3a3a3c", warn="#ffd426", low="#ff6961")
 LIGHT = Theme(False, bg="#ffffff", border="#d1d1d6", text="#1c1c1e", track="#e5e5ea", warn="#856000", low="#d01f17")
 
+NEW = ("#1a7a3a", "#4cd471")    # titles and buttons about new versions, on the light and on the dark theme
+
 
 def current() -> Theme:
     """Settings > Personalisation > Colours; dark if that is unknown."""

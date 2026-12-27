@@ -45,6 +45,7 @@ def main() -> None:
         "--paths", str(ROOT), "--hidden-import", "pystray._win32",
         "--add-data", f"{ROOT / 'peddy' / 'pets'}{os.pathsep}peddy/pets",
         "--add-data", f"{ROOT / 'peddy' / 'frames'}{os.pathsep}peddy/frames",
+        "--add-data", f"{ROOT / 'peddy' / 'apps'}{os.pathsep}peddy/apps",
         "--distpath", str(ROOT / "dist"), "--workpath", str(BUILD), "--specpath", str(BUILD),
     ])
     licenses(ROOT / "dist" / NAME / "licenses")

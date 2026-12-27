@@ -14,7 +14,7 @@ from ctypes import wintypes
 
 from PIL import ImageDraw
 
-from . import art
+from . import art, theme
 from .bubble import Bubble, Card, Line, lowest
 from .figure import DOT, ROUND, SHOWN, Figure
 from .ground import Track, strips
@@ -294,6 +294,8 @@ class PetWindow:
             if self.card:
                 self.card.close()
             self.bubble = Bubble(self, full)
+            if self.bubble.buttons:     # the new versions are in it: not once more after it
+                self.drop_new_versions()
 
     # ---- talking -------------------------------------------------------------------------------
 
@@ -301,10 +303,15 @@ class PetWindow:
         """Said as soon as the pet can be seen, but only within `keep` seconds. With a trick before it, or else once
         you are back at the computer."""
         self.news = [n for n in self.news if n[0].title != line.title]    # only the latest of each kind
+        if line.colour == theme.NEW:
+            self.drop_new_versions()
         self.news.append((line, time.monotonic() + keep, not trick))
         self.motion.wake()
         if trick:
             self.motion.do_trick()
+
+    def drop_new_versions(self) -> None:
+        self.news = [n for n in self.news if n[0].colour != theme.NEW]
 
     def talk(self, dt: float) -> None:
         """The news, one after the other."""

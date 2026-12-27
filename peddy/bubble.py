@@ -8,9 +8,9 @@ import tkinter.font as tkfont
 from dataclasses import dataclass, replace
 from itertools import groupby
 
-from PIL import ImageTk
+from PIL import Image, ImageDraw, ImageTk
 
-from . import ring
+from . import ring, theme
 from .motion import speed
 from .sources.base import Item
 from .win import clamp, only_show
@@ -20,7 +20,9 @@ log = logging.getLogger("peddy")
 CLEAR = 0.88             # how solid a bubble is: what is behind shows a little, and the text can still be read
 KEY = "#010203"          # see-through colour: the corners outside the bubble
 BUBBLE_MS = 8000         # how long it stays
+NEWS_MS = 15000          # with a new version in it: there are buttons to press
 WIDE, CARD_WIDE = 270, 190   # a longer line is broken in the bubble, and runs through a card like on a news ticker
+NEWS_WIDE, EDGE = 238, (52, 23)   # the least width with new versions in it, and a button at its right edge
 FULL_WIDE, FULL_MS = 420, 90000   # the bubble with a whole answer
 RING = 32                # across, as in AI Battery
 RUN = 45                 # pixels a second it runs, at the usual pace
@@ -79,6 +81,14 @@ def columns(need: list[int], wide: int) -> list[int]:
     return widths
 
 
+def plate(width: int, height: int, r: int, colour: str, bg: str) -> Image.Image:
+    """A button without its text, with smooth corners like the gauges."""
+    k = ring.SS
+    img = Image.new("RGB", (width * k, height * k), bg)
+    ImageDraw.Draw(img).rounded_rectangle((0, 0, width * k - 1, height * k - 1), r * k, fill=colour)
+    return img.resize((width, height), Image.LANCZOS)
+
+
 def balloon(cv: tk.Canvas, app, width: int, height: int, tip: int) -> None:
     """The shape behind what is on the canvas, with its point at `tip`."""
     p, t = app.px, app.theme
@@ -96,16 +106,28 @@ def balloon(cv: tk.Canvas, app, width: int, height: int, tip: int) -> None:
 
 
 class Bubble:
-    """The quotas or the time, or with `full` the whole of Claude's last answer. Goes away by itself, or with a click on
-    it or on the pet."""
+    """The quotas or the time, with new versions of your apps above them, or with `full` the whole of Claude's last answer.
+    Goes away by itself, or with a click on it or on the pet."""
 
     def __init__(self, owner, full: bool = False) -> None:
         self.owner, self.full = owner, full
         self.top, self.cv = window(owner.app)
-        self.cv.bind("<ButtonPress-1>", lambda e: self.close())
+        self.cv.bind("<ButtonPress-1>", self.press)
         self.paint()
         self.top.deiconify()
-        self.job = self.top.after(FULL_MS if full else BUBBLE_MS, self.close)
+        self.job = self.top.after(FULL_MS if full else NEWS_MS if self.buttons else BUBBLE_MS, self.close)
+
+    def press(self, e) -> None:
+        """On a button what it does, and the bubble stays if there is more to do in it. Anywhere else it closes."""
+        for (x0, y0, x1, y1), act in self.buttons:
+            if x0 <= e.x < x1 and y0 <= e.y < y1:
+                if act():
+                    self.close()
+                else:
+                    self.cv.config(cursor="")       # the button may be gone, and tells no more that the mouse has left it
+                    self.paint()
+                return
+        self.close()
 
     def paint(self) -> None:
         """Also after every reading, so an open bubble keeps its numbers and theme up to date."""
@@ -113,13 +135,20 @@ class Bubble:
         app, p, t = o.app, o.app.px, o.app.theme
         cv.delete("all")
         self.images = []    # Tk does not keep pictures by itself
+        self.buttons: list[tuple[tuple[int, int, int, int], object]] = []   # where they are, and what they do
         y, pad = p(10), p(12)
         items, wide = app.told() or [Item("Peddy", ("아직 들은 소식이 없어요",))], p(WIDE)
         last = app.last_answer() if self.full else None   # None: switched off while the bubble is open
         if last:
             items, wide = [replace(last, lines=(last.full or "\n".join(last.lines),))], p(FULL_WIDE)
+        notices = [] if last else app.notices()
+        at_the_edge, line_y = [], 0
+        if notices:
+            y, at_the_edge = self.new_versions(notices, pad, y)
+            line_y = y + p(8)
+            y = line_y + p(9)
         for n, item in enumerate(items):
-            y += p(4) if y > p(10) else 0
+            y += p(4) if n else 0
             x, end = pad, 0
             if item.gauge and not last:
                 x, end = pad + self.gauge(pad, y + p(2), item) + p(10), y + p(RING + 4)
@@ -140,9 +169,63 @@ class Bubble:
             cv.create_text(pad, y + p(4), text="다 써서 쉬고 있어요", anchor="nw", font=app.font_s, fill=t.low)
             y += p(20)
         width, height, tail = cv.bbox("all")[2] + pad, y + p(8), p(8)
+        if notices:         # what reaches to the right edge, now that it is known where that is
+            width = max(width, p(NEWS_WIDE) + 2 * pad)
+            cv.create_line(pad, line_y, width - pad, line_y, fill=t.border)
+            for button in at_the_edge:
+                self.button(width - pad - p(EDGE[0]), *button)
         x, top = clamp(o.x - width // 2, o.head - o.figure.hat - p(6) - height - tail, width, height + tail, o.area)
         balloon(cv, app, width, height, max(p(18), min(o.x - x, width - p(18))))
         self.top.geometry(f"{width}x{height + tail}+{x}+{top}")
+
+    def new_versions(self, notices, x: int, y: int) -> tuple[int, list]:
+        """One with its two buttons, or several in a list with one "다음에" for all. Returns where they end, and the buttons
+        for the right edge, for `button`."""
+        app, cv, t = self.owner.app, self.cv, self.owner.app.theme
+        p, green, text, first = app.px, theme.NEW[t.dark], x + app.px(50), notices[0]
+        write = lambda x, y, words, font, fill, **more: cv.create_text(x, y, text=words, anchor="nw", font=font, fill=fill, **more)
+        get = lambda notice, only=False: lambda: (start(notice.app.page), only)[1]
+        later = lambda: app.later()     # returns None: the rest of the bubble stays
+        if len(notices) == 1:
+            self.icon(first.app, x + p(2), y + p(2), p(32))
+            write(text, y, first.title, app.font_b, green)
+            write(text, y + p(18), first.now, app.font_s, t.text)
+            y += p(39)
+            self.button(text, y, p(74), p(25), "받기", True, get(first, True))
+            self.button(text + p(82), y, p(62), p(25), "다음에", False, later)
+            return y + p(25), []
+        write(x, y + p(1), f"새 버전이 {len(notices)}개 나왔어요", app.font_b, green)
+        size, edge = (p(EDGE[0]), p(EDGE[1])), [(y - p(1), p(EDGE[0]), p(EDGE[1]), "다음에", False, later)]
+        y += p(27)
+        for notice in notices:
+            self.icon(notice.app, x + p(4), y + p(4), p(28))
+            name = write(text, y, f"{notice.app.name} {notice.new}", app.font_b, t.text)
+            write(text, y + p(17), f"지금 {notice.old}", app.font_s, Item("", ()).colour[t.dark])
+            # room for the button, so that a long name makes the bubble wider
+            end = cv.bbox(name)[2] + p(12) + size[0]
+            cv.create_line(end - 1, y, end, y, fill=t.bg)
+            edge.append((y + p(5), *size, "받기", True, get(notice)))
+            y += p(38)
+        return y - p(2), edge
+
+    def icon(self, of, x: int, y: int, size: int) -> None:
+        try:
+            self.images.append(ImageTk.PhotoImage(of.icon(size, self.owner.app.theme.dark), master=self.cv))
+            self.cv.create_image(x, y, image=self.images[-1], anchor="nw")
+        except (OSError, KeyError):     # the picture is gone: the name says it too
+            log.exception("picture of %s", of.name)
+
+    def button(self, x: int, y: int, wide: int, high: int, text: str, main: bool, act) -> None:
+        """`act` returns whether the bubble closes with it."""
+        app, cv, t = self.owner.app, self.cv, self.owner.app.theme
+        tag = f"button{len(self.buttons)}"
+        self.images.append(ImageTk.PhotoImage(plate(wide, high, app.px(6), theme.NEW[t.dark] if main else t.track, t.bg), master=cv))
+        cv.create_image(x, y, image=self.images[-1], anchor="nw", tags=tag)
+        cv.create_text(x + wide // 2, y + high // 2, text=text, font=(app.font_b[0], app.font_s[1], *app.font_b[2:]),
+                       fill=t.bg if main else t.text, tags=tag)
+        cv.tag_bind(tag, "<Enter>", lambda e: cv.config(cursor="hand2"))
+        cv.tag_bind(tag, "<Leave>", lambda e: cv.config(cursor=""))
+        self.buttons.append(((x, y, x + wide, y + high), act))
 
     def gauge(self, x: int, y: int, item: Item) -> int:
         """AI Battery's mark: the 5 hours as a ring with what is left in it, the week as a bar beside. Returns its width."""

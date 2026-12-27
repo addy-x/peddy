@@ -90,6 +90,18 @@ def only_show(top: tk.Toplevel, through: bool) -> None:
     u.SetWindowLongW(hwnd, -20, u.GetWindowLongW(hwnd, -20) | 0x80000 | (0x20 if through else 0) | 0x8000000 | 0x80)
 
 
+def file_version(path) -> str:
+    """'0.3.0', the version written into a program; '' if there is none."""
+    v, size, info = ctypes.WinDLL("version"), wintypes.UINT(), ctypes.c_void_p()
+    data = ctypes.create_string_buffer(v.GetFileVersionInfoSizeW(str(path), None) or 1)
+    if not v.GetFileVersionInfoW(str(path), 0, len(data), data) or \
+            not v.VerQueryValueW(data, "\\", ctypes.byref(info), ctypes.byref(size)) or size.value < 52:
+        return ""
+    high, low = (ctypes.c_uint32 * 13).from_address(info.value)[2:4]     # of VS_FIXEDFILEINFO
+    parts = [high >> 16, high & 0xFFFF, low >> 16, low & 0xFFFF]
+    return ".".join(map(str, parts if parts[3] else parts[:3])) if any(parts) else ""
+
+
 class _BLEND(ctypes.Structure):
     _fields_ = [("op", ctypes.c_ubyte), ("flags", ctypes.c_ubyte), ("alpha", ctypes.c_ubyte), ("format", ctypes.c_ubyte)]
 

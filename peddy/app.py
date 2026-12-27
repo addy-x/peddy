@@ -19,8 +19,8 @@ from datetime import date, datetime
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import art, autostart, figure, pet, sources, store, theme
-from .bubble import Line
+from . import art, autostart, figure, pet, sources, store, theme, updates
+from .bubble import Line, start
 from .sources.clock import hour_name
 from .win import bitmap
 
@@ -38,6 +38,7 @@ log = logging.getLogger("peddy")
 # in the tray menu -> times the usual speed
 FOLDER = "캐릭터 그림 폴더 열기…"
 MENU_PET = 26    # size of the pictures in the character menu
+GET = "받는 곳"
 PACES = {"아주 느리게": 0.5, "느리게": 0.7, "보통": 1, "빠르게": 1.5, "아주 빠르게": 2}
 
 
@@ -77,6 +78,7 @@ class App:
         self.hour = datetime.now().hour
         self.worn = ""            # the key of the outfit the pet was last drawn in
         self.day = date.today()
+        self.updates = updates.Updates(self.call, self.changed)
 
         self.read()
         self.apply_pet()
@@ -101,6 +103,7 @@ class App:
             self.strike(datetime.now())
             self.change_clothes()
             self.tell()
+            self.look_for_updates()
             found = art.catalog()
             if found != self.pets:
                 self.pets = found
@@ -126,6 +129,18 @@ class App:
                 self.answer = item
             if self.on(name) and self.pet:
                 self.pet.announce(Line(item.title, "\n".join(item.lines), item.colour, item.opens), keep=600)
+
+    def look_for_updates(self) -> None:
+        self.updates.tick(self.on("updates"))
+        if self.pet and self.on("updates") and (line := self.updates.to_say()):
+            self.pet.announce(line, keep=updates.KEEP_S)
+
+    def notices(self) -> list[updates.Notice]:
+        """The new versions that the bubble shows after a click."""
+        return self.updates.notices() if self.on("updates") else []
+
+    def later(self) -> None:
+        self.updates.later()
 
     def told(self) -> list[sources.Item]:
         """What the bubble shows after a click: the quotas (a gauge marks them, also one that needs a new sign-in), or
@@ -163,7 +178,8 @@ class App:
         return name if name in self.pets else art.DEFAULT
 
     def on(self, name: str) -> bool:
-        """'usage' (when a quota changes), 'chime' (on the hour) and 'answers' (of Claude); all are on until you turn them off."""
+        """'usage' (when a quota changes), 'chime' (on the hour), 'answers' (of Claude) and 'updates' (new versions); all are
+        on until you turn them off."""
         return self.settings.get(name, True) is not False
 
     def flip(self, name: str) -> None:
@@ -357,14 +373,52 @@ def menu_line(text: str, names: list[str], picture: Image.Image | None, picked: 
     return line
 
 
+def app_line(of: updates.App, bold, font, colour: tuple[int, int, int], px) -> Image.Image:
+    """A line of the menu of apps to suggest: the picture, the name over what it does, and right where to get it."""
+    size, gap, text = px(28), px(12), px(52) - px(12)
+    dark = sum(colour) > 382        # light letters: a dark menu
+    link = (102, 178, 255) if dark else (0, 98, 204)
+    apps, arrow = updates.APPS[1:], px(7)
+    wide = max(max(text + round(bold.getlength(a.name)) + gap + round(bold.getlength(GET)) + px(5) + arrow,
+                   text + round(font.getlength(a.about))) for a in apps) + px(8)     # the same for all lines
+    line = Image.new("RGBA", (wide, px(46)))
+    d, (r, g, b) = ImageDraw.Draw(line), colour
+    line.alpha_composite(of.icon(size, dark), (0, (line.height - size) // 2))
+    d.text((text, px(15)), of.name, font=bold, fill=colour, anchor="lm")
+    d.text((text, px(32)), of.about, font=font, fill=(r, g, b, 200), anchor="lm")
+    end = wide - px(8) - arrow
+    d.text((end - px(5), px(15)), GET, font=bold, fill=link, anchor="rm")
+    k, top = 8, px(15) - arrow // 2     # an arrow out of the menu, drawn larger and made smaller
+    pen, n = round(px(14) / 10 * k), arrow * k
+    mask = Image.new("L", (n + pen, n + pen))
+    a = ImageDraw.Draw(mask)
+    h = pen // 2
+    a.line((h, n + h, n + h, h), fill=255, width=pen)
+    a.line((h + n // 5, h, n + h, h), fill=255, width=pen)
+    a.line((n + h, 0, n + h, h + n - n // 5), fill=255, width=pen)
+    mask = mask.resize((round(mask.width / k), round(mask.height / k)), Image.LANCZOS)
+    line.paste(link, (end, top), mask)
+    return line
+
+
 def tray_icon(app: App, *args):
     """A pystray.Icon whose menu has a picture right of the name in every item that has a `pet` (None for a
-    line without one). Windows itself puts pictures only on the left, and drops the dot of the picked item for them,
-    so the whole line is one picture."""
+    line without one), and a whole line of its own in one that has an `app`. Windows itself puts pictures only on the left,
+    and drops the dot of the picked item for them, so the whole line is one picture."""
     import pystray
     from pystray._util import win32 as w
     kept: dict[tuple, int] = {}     # what was drawn, for as long as Peddy runs
     fonts = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Fonts"
+
+    def ink() -> tuple[int, int, int]:
+        c = ctypes.windll.user32.GetSysColor(7)      # of text in menus
+        return c & 255, c >> 8 & 255, c >> 16 & 255
+
+    def suggestion(of: updates.App) -> int:
+        if (of, ink()) not in kept:
+            bold, font = (ImageFont.truetype(str(fonts / name), app.px(size)) for name, size in (("malgunbd.ttf", 12), ("malgun.ttf", 11)))
+            kept[of, ink()] = bitmap(app_line(of, bold, font, ink(), app.px))
+        return kept[of, ink()]
 
     def line(text: str, name: str | None, picked: bool) -> int:
         pet, hue, names = app.pets.get(name) and art.coated(app.pets[name], app.colour()), None if app.colour() == SHIFTING else app.hue(), tuple(app.pets)
@@ -374,18 +428,17 @@ def tray_icon(app: App, *args):
                 picture = figure.recolour(art.icon(pet, app.px(MENU_PET)), hue) if pet else None
             except (OSError, ValueError):
                 picture = None      # the name alone will do
-            c = ctypes.windll.user32.GetSysColor(7)      # of text in menus
             font = ImageFont.truetype(str(fonts / "malgun.ttf"), app.px(12))
-            kept[key] = bitmap(menu_line(text, list(names), picture, picked, font,
-                                         (c & 255, c >> 8 & 255, c >> 16 & 255), app.px(18)))
+            kept[key] = bitmap(menu_line(text, list(names), picture, picked, font, ink(), app.px(18)))
         return kept[key]
 
     class Icon(pystray.Icon):
         def _create_menu_item(self, descriptor, callbacks):
             item = super()._create_menu_item(descriptor, callbacks)
-            if hasattr(descriptor, "pet"):
+            if hasattr(descriptor, "pet") or hasattr(descriptor, "app"):
                 try:
-                    item.hbmpItem = line(descriptor.text, descriptor.pet, bool(descriptor.checked))
+                    item.hbmpItem = suggestion(descriptor.app) if hasattr(descriptor, "app") else \
+                        line(descriptor.text, descriptor.pet, bool(descriptor.checked))
                     item.fMask = item.fMask & ~w.MIIM_STRING | w.MIIM_BITMAP
                 except OSError:     # no such font, or no bitmap: the usual item with the name
                     log.exception("menu picture")
@@ -432,6 +485,16 @@ def run_tray(app: App):
                                     checked=lambda it: app.pace(what) == PACES[name], radio=True)
         return pystray.Menu(*map(item, PACES))
 
+    def app_item(of: updates.App):
+        item = pystray.MenuItem(f"{of.name}: {of.about}", lambda i, it: app.call(lambda: start(of.page)))
+        item.app = of
+        return item
+
+    def app_items():    # those that are not installed; one that is goes away by itself
+        yield pystray.MenuItem("받아서 설치하면 저절로 켜져요", None, enabled=False)
+        yield pystray.Menu.SEPARATOR
+        yield from map(app_item, app.updates.missing())
+
     def switch(text: str, name: str):
         return pystray.MenuItem(text, lambda i, it: app.call(lambda: app.flip(name)), checked=lambda it: app.on(name))
 
@@ -455,8 +518,11 @@ def run_tray(app: App):
         switch("사용량 알림", "usage"),
         switch("정각 알림", "chime"),
         switch("Claude 답변 보여 주기", "answers"),
+        switch("새 버전 알림", "updates"),
         pystray.MenuItem("Windows 시작 시 자동 실행", lambda i, it: autostart.set(not autostart.get()),
                          checked=lambda it: autostart.get()),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("함께 쓰면 좋은 앱", pystray.Menu(app_items), visible=lambda it: bool(app.updates.missing())),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("종료", lambda i, it: app.call(app.quit)),
     )

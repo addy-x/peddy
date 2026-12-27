@@ -20,7 +20,8 @@ def contrast(a, b):
 @pytest.mark.parametrize("t", [theme.LIGHT, theme.DARK], ids=["light", "dark"])
 def test_the_bubble_is_readable(t):
     titles = [colour[t.dark] for _, colour in QUOTAS.values()] + [Item("", ()).colour[t.dark]]
-    assert min(contrast(c, t.bg) for c in (*titles, t.text, t.low)) >= 4.5
+    assert min(contrast(c, t.bg) for c in (*titles, t.text, t.low, theme.NEW[t.dark])) >= 4.5     # a button is NEW with bg on it
+    assert contrast(t.text, t.track) >= 4.5      # the other button
 
 
 @pytest.mark.parametrize("t", [theme.LIGHT, theme.DARK], ids=["light", "dark"])
@@ -29,4 +30,4 @@ def test_it_is_still_readable_with_what_is_behind_it_showing(t, behind):
     seen = lambda c: "#" + "".join(f"{round(int(c[i:i + 2], 16) * CLEAR + behind * (1 - CLEAR)):02x}" for i in (1, 3, 5))
     titles = [colour[t.dark] for _, colour in QUOTAS.values()] + [Item("", ()).colour[t.dark]]
     assert contrast(seen(t.text), seen(t.bg)) >= 7
-    assert min(contrast(seen(c), seen(t.bg)) for c in (*titles, t.low)) >= 4      # bold, and one short line
+    assert min(contrast(seen(c), seen(t.bg)) for c in (*titles, t.low, theme.NEW[t.dark])) >= 4      # bold, and one short line
