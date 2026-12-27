@@ -24,7 +24,34 @@ Addy가 시안을 보고 "이대로 만들어 줘", 이어서 버튼을 `업데�
 
 **확인한 것**: 리눅스의 가상 화면에서 흉내 낸 작업 표시줄, 레지스트리, 메뉴 창, GitHub, 설치 프로그램으로 돌렸습니다. `install.ps1`의 바꾸기와 되돌리기는 리눅스의 PowerShell 7로 돌렸습니다.
 
-**집 PC(Windows)에서 시험하기**
+**집 PC에서 시험한 결과** (2026-12-27, 집 PC 세션의 보고. 자세한 것은 집 PC의 `docs/기록-home.md`)
+
+- 자동 시험 1040개 통과. 고친 `build.py`로 `NOTE:` 없이 빌드됨.
+- Peddy, AI Battery, Memos가 모두 업데이트됨. 옷, 자동 실행, 메모는 쓰던 그대로. `취소`, `다운로드`, `다음에`도 확인.
+- 찾은 문제: 백신 같은 것이 파일을 1.5초만 잡아도 업데이트가 실패함. PowerShell 5.1의 `Move-Item`이 실패하면서 빈 폴더를 남겨 다음 시도도 다 막혔고, 새 버전의 파일이 잡히면 쓰던 Peddy가 한 칸 안쪽으로 되돌아와 켜지지 않았음.
+- 고친 방법: `install.ps1`이 폴더의 이름을 한 번에 바꿈(`[IO.Directory]::Move`). 되돌릴 때도 다시 해 봄. 집 PC에서는 파일을 1.5초와 3초 잡았다 놓으면 업데이트되고, 끝까지 잡으면 쓰던 버전이 남았음.
+- 못 본 것: `함께 쓰면 좋은 앱`에 앱이 나오는 모습(네 앱이 다 깔려 있었음), 인터넷이 끊기거나 디스크가 부족할 때, 고친 다음 `업데이트` 버튼으로 하면서 파일이 잡힌 경우.
+
+**되살린 수정** (2026-12-28)
+
+집 PC의 커밋 df9f323을 올리지 못해, 그 세션의 기록에서 같은 내용을 되살려 이 브랜치에 넣었습니다. 되살린 커밋은 Windows에서 아직 돌려 보지 않았습니다. 리눅스에서는 전체 시험과, 폴더 바꾸기가 잠깐 또는 끝까지 막히는 경우를 PowerShell 7로 흉내 낸 것만 통과했습니다. `tests/test_install_script.py`는 Windows에서만 돕니다.
+
+집 PC의 `peddy-update-test` 폴더에는 같은 수정이 다른 커밋으로 남아 있습니다. 합치면 겹치니 GitHub의 것을 기준으로 하고, 거기서는 `docs/기록-home.md`만 가져옵니다.
+
+**노트북(S_PC)에서 확인할 순서**
+
+앱은 이제 노트북에서만 작업합니다. AI Battery와 Memos는 집 PC에서 확인했으니 다시 하지 않아도 됩니다. 명령은 아래 "Windows에서 시험하기"에 있습니다.
+
+- [ ] 1번 준비, 2번 백업(노트북에서는 Peddy만 바꿉니다)
+- [ ] `pytest -q tests/test_install_script.py`: 7개 통과. 그다음 전체 `pytest -q`
+- [ ] 3번 빌드, 4번 Peddy가 자신을 바꾸기
+- [ ] 4번에서 한 번 더: 설치 폴더의 파일을 잡아 두고 `업데이트`를 누른 다음, 펫이 사라지면 2초 뒤 놓기. 0.12.2로 돌아온다
+- [ ] 6번 트레이 메뉴. 노트북에 안 깔린 앱이 있으면 `함께 쓰면 좋은 앱`의 모습도 보기
+- [ ] 7번 되돌리기. 결과는 `docs/기록-notebook.md`에 적기
+
+**Windows에서 시험하기**
+
+명령은 진짜 PowerShell 창에서 합니다. Claude 앱 안의 명령창은 앱 전용으로 나뉜 레지스트리를 봐서 깔린 버전이 다르게 나올 수 있습니다(집 PC에서 겪음).
 
 릴리스 없이 합니다. 번호만 다른 시험판 둘(0.12.1과 0.12.2)을 만들고, `packaging/try_update.py`가 이 PC 안에서 GitHub 대신 답합니다. AI Battery와 Memos는 옛 버전을 깔지 않습니다. 설치된 앱 목록에 적힌 번호만 낮춰, 지금 릴리스를 다시 설치하게 합니다. 옛 Memos가 메모를 건드릴 일이 없습니다.
 
@@ -67,7 +94,7 @@ Addy가 시안을 보고 "이대로 만들어 줘", 이어서 버튼을 `업데�
    - [ ] 설치 폴더의 파일 하나를 잡아 두고(`$f = [IO.File]::Open("$env:LOCALAPPDATA\Programs\Peddy\install.ps1", 'Open', 'Read', 'None')`, 끝나면 `$f.Close()`) `업데이트`: 못 했다고 말하고 0.12.1이 다시 켜진다
    - [ ] `serve`로 켜 두고 `업데이트`: 펫이 사라졌다가 돌아와 0.12.2라고 말하고, 트레이에 옛 아이콘이 남지 않는다. 옷과 자동 실행은 쓰던 그대로다
    - [ ] `/S /NoOutfits`로 0.12.1을 깔고 한 번 더: `_internal\peddy\frames\outfits`가 여전히 없다
-5. **AI Battery와 Memos.** 이제 켜져 있는 0.12.2는 진짜 GitHub에 묻습니다. `~\.peddy\updates.json`에 네 앱의 진짜 번호가 적힌 다음, 설치된 앱의 번호를 낮춥니다. 30초 안에 새 버전이 나옵니다.
+5. **AI Battery와 Memos.** 켜져 있는 0.12.2는 진짜 GitHub에 묻습니다. 4번의 답이 "오늘 물었음"으로 남아 있으니, Peddy를 종료하고 `~\.peddy\updates.json`을 지운 다음 다시 켭니다. 그 파일에 네 앱의 진짜 번호가 적힌 다음, 설치된 앱의 번호를 낮춥니다. 30초 안에 새 버전이 나옵니다.
    ```powershell
    $u = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
    Set-ItemProperty "$u\AI Battery" DisplayVersion 0.0.1
@@ -93,7 +120,7 @@ Addy가 시안을 보고 "이대로 만들어 줘", 이어서 버튼을 `업데�
 
 `build.py`가 Python 문서의 원문(`Doc/html/_sources/license.rst.txt`)을 꼭 찾았는데, 집 PC의 Python 3.13.3에는 `license.html`만 있어 멈췄습니다. 이제 `packaging/licenses.py`가 원문, html, 저장소의 사본 순서로 찾습니다. `LICENSE.txt`와 Tk의 `license.terms`도 같습니다. 찾는 일은 몇 분 걸리는 빌드보다 먼저 합니다.
 
-- [ ] Python에 든 라이브러리의 글은 3.12.3의 사본만 있음. 3.13 문서가 있는 PC(집 PC)에서 `python packaging/licenses.py`를 실행해 3.13의 사본을 더하기
+- [ ] Python에 든 라이브러리의 글은 3.12.3의 사본만 있음. 집 PC의 3.13.3에는 문서가 있어 사본 없이 빌드됨. 3.13 문서가 있는 PC에서 `python packaging/licenses.py`를 실행하면 3.13의 사본이 더해짐
 
 **릴리스하기 전에**
 
