@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import ctypes
+import os
+import subprocess
+import sys
 import tkinter as tk
 from ctypes import wintypes
 
@@ -100,6 +103,66 @@ def file_version(path) -> str:
     high, low = (ctypes.c_uint32 * 13).from_address(info.value)[2:4]     # of VS_FIXEDFILEINFO
     parts = [high >> 16, high & 0xFFFF, low >> 16, low & 0xFFFF]
     return ".".join(map(str, parts if parts[3] else parts[:3])) if any(parts) else ""
+
+
+def running(mutex: str) -> bool:
+    """Whether the program that holds this name runs."""
+    k = ctypes.WinDLL("kernel32")
+    k.OpenMutexW.restype, k.OpenMutexW.argtypes = wintypes.HANDLE, [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = k.OpenMutexW(0x100000, False, mutex)   # SYNCHRONIZE
+    if handle:
+        k.CloseHandle(handle)
+    return bool(handle)
+
+
+def launch(command: list[str], folder) -> subprocess.Popen:
+    """Start another program, free of what PyInstaller has set for this one. `folder` must not be one that is to be replaced:
+    Windows does not let go of the folder a program is in."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("_PYI", "_MEI", "TCL_LIBRARY", "TK_LIBRARY"))}
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    k, ours = ctypes.WinDLL("kernel32"), getattr(sys, "_MEIPASS", None)
+    k.SetDllDirectoryW.argtypes = [wintypes.LPCWSTR]
+    k.SetDllDirectoryW(None)        # a new process would inherit it
+    try:
+        return subprocess.Popen(command, cwd=str(folder), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, creationflags=0x200 | 0x08000000)   # own group, no console
+    finally:
+        if ours:
+            k.SetDllDirectoryW(ours)
+
+
+RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+APPROVED = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+
+
+def starts_with_windows(name: str) -> list:
+    """What the two keys say about an app that starts with Windows, for `start_with_windows`: the command or None, and the
+    mark of Task Manager as a list of bytes or None."""
+    import winreg
+    said = []
+    for key in (RUN, APPROVED):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+                said.append(winreg.QueryValueEx(k, name)[0])
+        except OSError:
+            said.append(None)
+    return [said[0] if isinstance(said[0], str) else None, list(said[1]) if isinstance(said[1], bytes) else None]
+
+
+def start_with_windows(name: str, was: list) -> None:
+    """Put it back. A command that is there now stays, since it leads to the new version."""
+    import winreg
+    command, mark = (*was, None, None)[:2]
+    if command is None:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN, 0, winreg.KEY_SET_VALUE) as k:
+                winreg.DeleteValue(k, name)
+        except OSError:
+            pass
+    if mark:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, APPROVED, 0, winreg.KEY_SET_VALUE) as k:
+            winreg.SetValueEx(k, name, 0, winreg.REG_BINARY, bytes(mark))
 
 
 class _BLEND(ctypes.Structure):

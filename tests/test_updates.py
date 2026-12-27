@@ -4,6 +4,7 @@ import threading
 from datetime import date
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image, ImageFont
@@ -30,13 +31,17 @@ def test_the_ending_fits_the_number():
     assert "".join(s[-1] for s in said) == "이이가이가가이이이가"
     n = Notice(MEMOS, "4.2.0", "4.1.2")
     assert (n.title, n.now) == ("Memos 4.2.0이 나왔어요", "지금 쓰는 버전은 4.1.2예요")
+    said = [Notice(MEMOS, f"4.2.{i}", "4").going for i in range(10)]
+    assert [i for i, s in enumerate(said) if f"4.2.{i}으로 업" in s] == [0, 3, 6] and all("로 업데이트" in s for s in said)
 
 
 def test_what_the_pet_says():
     memos, peddy = Notice(MEMOS, "4.2.0", "4.1.0"), Notice(PEDDY, "0.13.0", "0.12.0")
-    assert (news([memos]).title, news([memos]).text) == ("Memos 새 버전이 나왔어요", "저를 누르면 받을 수 있어요")
+    assert (news([memos]).title, news([memos]).text) == ("Memos 새 버전이 나왔어요", "저를 누르면 다운로드할 수 있어요")
+    can = [Notice(PEDDY, "0.13.0", "0.12.0", True), memos]
+    assert news(can).text.endswith("\n저를 누르면 업데이트할 수 있어요")
     assert news([peddy, memos]).title == "새 버전이 2개 나왔어요"
-    assert news([peddy, memos]).text == "Peddy 0.13.0 · Memos 4.2.0\n저를 누르면 받을 수 있어요"
+    assert news([peddy, memos]).text == "Peddy 0.13.0 · Memos 4.2.0\n저를 누르면 다운로드할 수 있어요"
     every = news([Notice(a, "10.10.10", "1.0") for a in APPS]).text.split("\n")
     assert len(every) == 5 and max(map(len, every)) <= updates.WIDEST and all(any(a.name in l for l in every) for a in APPS)
 
@@ -109,6 +114,15 @@ def test_installed_apps_are_found_with_their_version(pc):
     assert pc.look() == {"Peddy": __version__, "AI Battery": "1.1.0", "Memos": "4.1.0"}
     exe.unlink()                    # the folder was thrown away, the entry stayed
     assert "Memos" not in pc.look()
+
+
+def test_peddy_replaces_only_itself(pc, tmp_path):
+    exe = pc.install(PEDDY, "0.13.0")
+    find = lambda here: Finder(lambda key: pc.keys.get(key, {}), pc.versions.__getitem__, tmp_path, here)
+    assert find(exe.parent).folder(PEDDY) == exe.parent
+    assert find(tmp_path).folder(PEDDY) is find(None).folder(PEDDY) is None        # started from its source, or another copy
+    pc.install(MEMOS, "4.1.0")
+    assert find(None).folder(MEMOS) and find(None).folder(HOTZONE) is None
 
 
 def test_an_entry_with_odd_values(pc):
@@ -359,7 +373,7 @@ def test_a_broken_file_is_as_good_as_none(make, tmp_path, text):
     assert u.notices() == []
     make.wait(u, 60)
     assert names(u) == [("Memos", "4.2.0")]
-    assert set(store.read_json(u.path)) == {"latest", "asked", "put_off"}
+    assert set(store.read_json(u.path)) == {"latest", "asked", "put_off", "updating"}
 
 
 def test_a_full_disk_does_not_stop_it(make, monkeypatch):
@@ -379,6 +393,7 @@ def test_the_switch_and_what_the_pet_says(make):
     a.settings, said = {}, []
     a.pet = type("Pet", (), {"announce": lambda self, line, keep: said.append((line.title, keep))})()
     a.updates = make({"Peddy": "0.12.0"}, {"Peddy": "0.13.0"})
+    a.unsaid, a.installer = [], SimpleNamespace(tick=lambda: None, forget=lambda: ())
     for _ in range(4):
         make.now += updates.SCAN_S
         a.look_for_updates()
@@ -394,6 +409,7 @@ def test_it_waits_for_a_hidden_pet(make):
     a = app.App.__new__(app.App)
     a.settings, a.pet, said = {}, None, []
     a.updates = u = make({"Peddy": "0.12.0"}, {"Peddy": "0.13.0"})
+    a.unsaid, a.installer = [], SimpleNamespace(tick=lambda: None)
     make.wait(u, 60)
     a.look_for_updates()
     a.pet = type("Pet", (), {"announce": lambda self, line, keep: said.append(line)})()

@@ -8,6 +8,7 @@ from peddy.bubble import BUBBLE_MS, FULL_MS, NEWS_MS, Bubble, ink
 from peddy.ring import bar, ring
 from peddy.sources import Item
 from peddy.sources.claude_code import CLAUDE, answer
+from peddy.installer import NOT_SURE, Job
 from peddy.theme import DARK, LIGHT
 from peddy.updates import APPS, Notice
 
@@ -45,7 +46,7 @@ def test_a_bubble_with_the_quotas_the_time_or_an_answer(monkeypatch):
     try:
         root.withdraw()
         app = SimpleNamespace(root=root, px=round, theme=DARK, font_b=("Segoe UI", 9, "bold"), font_s=("Segoe UI", 8),
-                              items=items, told=lambda: items, last_answer=lambda: said, notices=lambda: [])
+                              items=items, told=lambda: items, last_answer=lambda: said, notices=lambda: [], working=lambda: False)
         waits, after = [], tk.Misc.after
         tk.Toplevel.after = lambda self, ms, *a: waits.append(ms) or after(self, ms, *a)
         for full in (False, True):
@@ -92,54 +93,96 @@ def new_versions(root, app, monkeypatch):
     monkeypatch.setattr(tk.Toplevel, "after", lambda self, ms, *a: waits.append(ms) or after(self, ms, *a), raising=False)
     owner = lambda: SimpleNamespace(app=app, x=800, head=1500, figure=SimpleNamespace(height=42, hat=0), area=(0, 0, 2400, 1600), bubble=None)
     quotas, clock, app.last_answer = app.items, [Item("Now", ("noon",))], lambda: None
-    every = [Notice(a, "10.10.10", "10.10.9") for a in APPS]
+    every = [Notice(a, "10.10.10", "10.10.9", bool(a.setup)) for a in APPS]
+    jobs, updated, stopped = {}, [], []
+    app.job, app.update, app.stop_update = lambda a: jobs.get(a.name), updated.append, stopped.append
+    label = lambda b, n: next(b.cv.itemcget(i, "text") for i in b.cv.find_withtag(f"button{n}") if b.cv.type(i) == "text")
+    find = lambda b, word, nth=0: [n for n in range(len(b.buttons)) if label(b, n) == word][nth]
     app.later = lambda: (put_off.append(1), found.clear())[1]
     app.notices = lambda: found
     texts = lambda b: [b.cv.itemcget(i, "text") for i in b.cv.find_all() if b.cv.type(i) == "text"]
     over = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
-    press = lambda b, n: b.press(SimpleNamespace(x=(b.buttons[n][0][0] + b.buttons[n][0][2]) // 2, y=(b.buttons[n][0][1] + b.buttons[n][0][3]) // 2))
+    def press(b, n):
+        b.acted = -1.0, 0, 0          # some time after the last one
+        click(b, n)
+    click = lambda b, n: b.press(SimpleNamespace(x=(b.buttons[n][0][0] + b.buttons[n][0][2]) // 2, y=(b.buttons[n][0][1] + b.buttons[n][0][3]) // 2))
     for scale in (1, 1.25, 1.5, 2):
         root.tk.call("tk", "scaling", scale * 96 / 72)
         app.px, (app.font_b, app.font_s) = lambda v, s=scale: round(v * s), fonts(root)
         for theme in (LIGHT, DARK):
             for items in (quotas, clock):
-                for found in ([every[2]], [every[3]], every[1:3], list(every)):
+                for found, jobs in (([every[2]], {}), ([every[3]], {}), (every[1:3], {}), (list(every), {}),
+                                    ([every[1]], {"AI Battery": Job(APPS[1], "load", 0.4)}), ([every[0]], {"Peddy": Job(APPS[0], "install", 1)}),
+                                    ([every[2]], {"Memos": Job(APPS[2], "open")}), ([every[2]], {"Memos": Job(APPS[2], "install", 1)}),
+                                    ([every[1]], {"AI Battery": Job(APPS[1], "failed", why=NOT_SURE)}),
+                                    (list(every), {"Peddy": Job(APPS[0], "wait"), "AI Battery": Job(APPS[1], "load", 1), "Memos": Job(APPS[2], "open")}),
+                                    (list(every), {"AI Battery": Job(APPS[1], "failed", why=NOT_SURE), "Memos": Job(APPS[2], "install", 1)})):
                     app.theme, app.items, app.told = theme, items, lambda: app.items
                     b = Bubble(owner())
                     root.update()
                     cv, said = b.cv, texts(b)
                     many = len(found) > 1
-                    assert said.count("받기") == len(found) and said.count("다음에") == 1 and len(b.buttons) == len(found) + 1
+                    going = [j for j in jobs.values() if j.active]
+                    still = [n for n in found if n.app.name not in [j.app.name for j in going]]
+                    assert said.count("다운로드") == len(still) and said.count("업데이트") == sum(n.can for n in still)
+                    assert said.count("취소") == sum(j.phase != "install" for j in going) and said.count("다음에") == (many or not going)
+                    assert len(b.buttons) == sum(map(said.count, ("다운로드", "업데이트", "취소", "다음에")))
+                    assert all(any(j.text in s for s in said) for j in jobs.values())
                     assert all(any(n.app.name in s for s in said) for n in found)
                     boxes = [cv.bbox(i) for i in cv.find_all() if cv.type(i) == "text"]
                     assert all(0 <= x[0] and x[2] <= cv.winfo_width() and x[3] <= cv.winfo_height() for x in boxes)
-                    assert not [1 for n, x in enumerate(boxes) for y in boxes[n + 1:] if over(x, y)], (scale, found)
+                    assert not [1 for n, x in enumerate(boxes) for y in boxes[n + 1:] if over(x, y)], (scale, found, jobs)
+                    places = [place for place, _ in b.buttons]
+                    assert not [1 for n, x in enumerate(places) for y in places[n + 1:] if over(x, y)]
+                    assert all(place[2] <= cv.winfo_width() for place in places)
                     for place, _ in b.buttons:       # each with its own word, and that inside
                         inside = [x for x in boxes if over(x, place)]
-                        assert len(inside) == 1 and place[0] < inside[0][0] and inside[0][2] < place[2]
+                        assert len(inside) == 1 and place[0] < inside[0][0] and inside[0][2] < place[2], (scale, found, jobs)
                     title = next(y for y, s in zip(boxes, said) if s in ("Gemini", "Now"))
                     assert all(place[3] < title[1] for place, _ in b.buttons)
                     b.close()
-    assert set(waits) == {NEWS_MS} and NEWS_MS > BUBBLE_MS
-    # one app: getting it closes the bubble, and "다음에" leaves what is under it
-    found = [every[2]]
+    assert set(waits) == {NEWS_MS, BUBBLE_MS} and NEWS_MS > BUBBLE_MS      # the shorter one without a button in it
+    # one app: the page closes the bubble, an update stays in it, and "다음에" leaves what is under it
+    found, jobs = [every[2]], {}
     b = Bubble(owner())
-    press(b, 0)
-    assert opened == [APPS[2].page] and not b.top.winfo_exists()
+    press(b, find(b, "다운로드"))
+    assert opened == [APPS[2].page] and updated == [] and not b.top.winfo_exists()
     b = Bubble(owner())
-    press(b, 1)
+    press(b, find(b, "업데이트"))
+    assert updated == [APPS[2]] and b.top.winfo_exists() and len(opened) == 1
+    jobs = {"Memos": Job(APPS[2], "wait")}
+    b.paint()
+    b.press(SimpleNamespace(x=b.acted[1] + 1, y=b.acted[2]))        # the second press of a double click
+    assert stopped == [] and b.top.winfo_exists()
+    app.working = lambda: True
+    b.expire()
+    assert b.top.winfo_exists()
+    app.working = lambda: False
+    b.expire()
+    assert not b.top.winfo_exists()
+    jobs = {"Memos": Job(APPS[2], "load", 0.5)}
+    b = Bubble(owner())
+    press(b, find(b, "취소"))
+    assert stopped == [APPS[2]]
+    b.close()
+    jobs = {}
+    b = Bubble(owner())
+    press(b, find(b, "다음에"))
     assert put_off == [1] and b.top.winfo_exists() and texts(b) == ["Now", "noon"] and not b.buttons
+    b.acted = -1.0, 0, 0
     b.press(SimpleNamespace(x=5, y=5))
     assert not b.top.winfo_exists()
     # several: one after the other
     found = every[:2]
     b = Bubble(owner())
-    press(b, 1), press(b, 2)
+    press(b, find(b, "다운로드")), press(b, find(b, "다운로드", 1))
     assert opened[1:] == [APPS[0].page, APPS[1].page] and b.top.winfo_exists()
+    press(b, find(b, "업데이트", 1))
+    assert updated[1:] == [APPS[1]]
     b.close()
     # with Claude's answer there is no room for them
     app.last_answer = lambda: Item("Claude", ("Done.",), full="Done.")
     b = Bubble(owner(), True)
-    assert not b.buttons and "받기" not in texts(b)
+    assert not b.buttons and "다운로드" not in texts(b)
     b.close()
     app.items = quotas

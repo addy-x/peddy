@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import art, autostart, figure, pet, sources, store, theme, updates
 from .bubble import Line, start
+from .installer import BAD, Installer, updated
 from .sources.clock import hour_name
 from .win import bitmap
 
@@ -38,7 +39,7 @@ log = logging.getLogger("peddy")
 # in the tray menu -> times the usual speed
 FOLDER = "캐릭터 그림 폴더 열기…"
 MENU_PET = 26    # size of the pictures in the character menu
-GET = "받는 곳"
+GET = "다운로드"
 PACES = {"아주 느리게": 0.5, "느리게": 0.7, "보통": 1, "빠르게": 1.5, "아주 빠르게": 2}
 
 
@@ -79,6 +80,10 @@ class App:
         self.worn = ""            # the key of the outfit the pet was last drawn in
         self.day = date.today()
         self.updates = updates.Updates(self.call, self.changed)
+        self.installer = Installer(self.call, self.updates, self.say, start)
+        self.updates.replacing = lambda: self.installer.replacing
+        self.painted: tuple = ()  # Installer.state when the bubble was painted last
+        self.unsaid: list[Line] = []    # how updates ended, until there is a pet to say it
 
         self.read()
         self.apply_pet()
@@ -132,6 +137,15 @@ class App:
 
     def look_for_updates(self) -> None:
         self.updates.tick(self.on("updates"))
+        self.installer.tick()
+        if was := self.updates.outcome():
+            version, there, just_now = was
+            self.say(updated(updates.PEDDY, version) if there else
+                     Line("Peddy를 업데이트하지 못했어요", "쓰던 버전으로 다시 켰어요", BAD))
+            if just_now and not there:
+                start(updates.PEDDY.page)
+        while self.pet and self.unsaid:
+            self.pet.announce(self.unsaid.pop(0), keep=600)
         if self.pet and self.on("updates") and (line := self.updates.to_say()):
             self.pet.announce(line, keep=updates.KEEP_S)
 
@@ -140,7 +154,30 @@ class App:
         return self.updates.notices() if self.on("updates") else []
 
     def later(self) -> None:
-        self.updates.later()
+        """All but what is being updated."""
+        self.updates.later(self.installer.forget())
+
+    def job(self, of: updates.App):
+        return self.installer.job(of)
+
+    def update(self, of: updates.App) -> None:
+        self.installer.begin(of)
+
+    def stop_update(self, of: updates.App) -> None:
+        self.installer.cancel(of)
+
+    def working(self) -> bool:
+        return self.installer.active
+
+    def say(self, line: Line) -> None:
+        self.unsaid.append(line)
+
+    def show_progress(self) -> None:
+        state = self.installer.state()
+        if state != self.painted:
+            self.painted = state
+            if self.pet and self.pet.bubble:
+                self.pet.bubble.paint()
 
     def told(self) -> list[sources.Item]:
         """What the bubble shows after a click: the quotas (a gauge marks them, also one that needs a new sign-in), or
@@ -157,6 +194,10 @@ class App:
                 self.set_shown(True)
             while not self.jobs.empty():
                 self.jobs.get()()
+            self.show_progress()
+            if quit_asked():
+                self.quit(now=True)
+                return
         except Exception:  # noqa: BLE001 - one bad round must not freeze the menu
             log.exception("poll")
         self.root.after(POLL_MS, self.poll)
@@ -338,10 +379,16 @@ class App:
         art.OWN.mkdir(parents=True, exist_ok=True)
         os.startfile(art.OWN)
 
-    def quit(self) -> None:
+    def quit(self, now: bool = False) -> None:
+        """Not while another app is being replaced: that ends first, which takes some seconds."""
         if self.pet:
             self.pet.close()
-        self.root.destroy()
+            self.pet = None
+        if self.installer.replacing and not now:
+            self.settings = {**self.settings, "shown": False}      # not saved: no pet until then
+            self.root.after(500, self.quit)
+        else:
+            self.root.destroy()
 
 
 # ---- tray --------------------------------------------------------------------------------------
@@ -491,7 +538,7 @@ def run_tray(app: App):
         return item
 
     def app_items():    # those that are not installed; one that is goes away by itself
-        yield pystray.MenuItem("받아서 설치하면 저절로 켜져요", None, enabled=False)
+        yield pystray.MenuItem("다운로드해서 설치하면 저절로 켜져요", None, enabled=False)
         yield pystray.Menu.SEPARATOR
         yield from map(app_item, app.updates.missing())
 
@@ -543,16 +590,25 @@ def run_tray(app: App):
 # ---- start -------------------------------------------------------------------------------------
 
 _show_event = None  # set by a second start to bring a hidden pet back
+_quit_event = None  # set by the installer
 
 
 def single_instance() -> bool:
-    global _show_event
+    global _show_event, _quit_event
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     k.CreateEventW.restype = wintypes.HANDLE
     k.CreateEventW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
     _show_event = k.CreateEventW(None, False, False, "Local\\peddy-show")
     k.CreateMutexW(None, False, "Local\\peddy")
-    return ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
+    first = ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
+    if first:
+        _quit_event = k.CreateEventW(None, False, False, "Local\\peddy-quit")
+    return first
+
+
+def quit_asked() -> bool:
+    """By packaging/install.ps1, which is about to replace this Peddy."""
+    return bool(_quit_event) and ctypes.windll.kernel32.WaitForSingleObject(wintypes.HANDLE(_quit_event), 0) == 0
 
 
 def ask_to_show() -> None:
