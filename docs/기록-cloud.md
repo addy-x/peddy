@@ -28,7 +28,7 @@ Addy가 시안을 보고 "이대로 만들어 줘", 이어서 버튼을 `업데�
 
 릴리스 없이 합니다. 번호만 다른 시험판 둘(0.12.1과 0.12.2)을 만들고, `packaging/try_update.py`가 이 PC 안에서 GitHub 대신 답합니다. AI Battery와 Memos는 옛 버전을 깔지 않습니다. 설치된 앱 목록에 적힌 번호만 낮춰, 지금 릴리스를 다시 설치하게 합니다. 옛 Memos가 메모를 건드릴 일이 없습니다.
 
-1. **준비.** 쓰던 저장소는 그대로 두고 옆에 폴더를 하나 더 만듭니다. Python 3.11 이상이 필요합니다.
+1. **준비.** 쓰던 저장소는 그대로 두고 옆에 폴더를 하나 더 만듭니다. python.org에서 받은 Python 3.11 이상이 필요합니다(빌드가 그 안의 라이선스 파일을 함께 넣습니다).
    ```powershell
    git fetch origin
    git worktree add ..\peddy-update-test origin/new-version-news
