@@ -6,9 +6,9 @@
 
 ## 지금 상태 (2026-12-28 확인)
 
-- 버전 0.12.0. `main` = `f9d8dba`(12-26), 태그 `v0.12.0`, GitHub와 같습니다. 공개 저장소입니다.
-- 이 노트북에도 0.12.0이 설치돼 있습니다.
-- 작업 중인 브랜치는 `new-version-news`입니다. 새 버전 알림과 `업데이트` 버튼을 넣었고 아직 릴리스하지 않았습니다. 집 PC와 노트북에서 확인했습니다([집 PC와 클라우드](docs/기록-cloud.md), [노트북](docs/기록-notebook.md)).
+- 버전 0.13.0. GitHub의 `main`과 태그 `v0.13.0`은 `afaefb9`이고, 릴리스가 Latest입니다. 공개 저장소입니다.
+- 이 노트북에도 받은 설치 파일로 0.13.0을 설치했습니다. Peddy, AI Battery 1.1.0, Memos 4.1.0, Hotzone Converter 0.4.0을 모두 최신으로 알아봅니다.
+- 새 버전 알림과 `업데이트` 버튼(브랜치 `new-version-news`)이 0.13.0에 들어갔습니다. 기록: [집 PC와 클라우드](docs/기록-cloud.md), [노트북](docs/기록-notebook.md).
 - `monthly-outfits`, `new-tricks`는 `main`에 다 들어갔습니다. `winter-art`에는 `main`에 없는 커밋이 28개 있습니다. 옷과 재주의 원본 그림을 모아 둔 브랜치라 지우지 않습니다.
 
 ## 실행과 시험
@@ -20,7 +20,7 @@
 powershell -ExecutionPolicy Bypass -File packaging\install.ps1
 ```
 
-- 0.12.0을 낼 때 시험 931개, `new-version-news`에서는 1040개가 통과했습니다(노트북에서 4분 24초).
+- 0.13.0을 낼 때 시험 1043개가 통과했습니다(노트북에서 5분 28초).
 - 설치와 레지스트리 확인은 진짜 PowerShell 창에서 합니다. Claude 앱 안의 명령창은 앱 전용 레지스트리를 봅니다.
 - 설치 파일은 `/S`(옷 포함)와 `/S /NoOutfits`(옷 제외)를 둘 다 시험합니다.
 - `~/.peddy/settings.json`은 설치판과 개발판이 같이 씁니다. 시험할 때는 임시 설정을 씁니다.
@@ -47,7 +47,9 @@ powershell -ExecutionPolicy Bypass -File packaging\install.ps1
 
 ## 남은 일
 
-- `new-version-news`를 `main`에 합치고 릴리스할지는 Addy가 정합니다. 릴리스하기 전에 할 일은 `docs/기록-cloud.md`에 있습니다.
+- 0.13.0에서 다음 버전으로 진짜 GitHub 릴리스를 `업데이트` 버튼으로 받는 것은 다음 릴리스 때 처음 볼 수 있습니다.
+- 버튼으로 Hotzone Converter를 업데이트하는 것은 자동 시험만 통과했습니다. 0.4.0보다 새 버전이 나와야 볼 수 있습니다.
+- 다음에 시험판을 만들 때는 `packaging/try_update.py`의 `OLD`와 `NEW`를 0.13.0보다 높게 고칩니다.
 - 설치 폴더의 파일이 잡힌 채 `업데이트` 버튼을 누르는 경우는 화면에서 못 봤습니다. 자동 시험만 통과했습니다.
 - 노트북의 백업 `~\peddy-update-backup`은 Addy가 괜찮다고 하면 지웁니다.
 - 0.11.0과 0.12.0을 실제 화면에서 눈으로 보기. 작업할 때 노트북이 잠겨 있어 못 봤습니다. 설치 창 문구, 옷 메뉴, Lime의 뿔과 모자, 새 재주가 대상입니다.
@@ -57,6 +59,7 @@ powershell -ExecutionPolicy Bypass -File packaging\install.ps1
 
 ## 최근 작업
 
+- 12-28: 0.13.0 릴리스(새 버전 알림과 `업데이트` 버튼). 로그인하지 않고 받은 파일의 SHA-256이 빌드, API의 digest와 같음
 - 12-28: 노트북에서 `new-version-news` 확인(자동 시험, 빌드, 틀린 파일 거절). 0.12.0으로 되돌림
 - 12-27: 새 버전 알림과 `업데이트` 버튼, 집 PC에서 확인
 - 12-26: 0.12.0 릴리스(캐릭터 16가지에 재주 두 가지씩), 0.11.0 릴리스(월별 옷)
