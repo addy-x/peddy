@@ -24,7 +24,7 @@ powershell -ExecutionPolicy Bypass -File packaging\install.ps1
 - 설치와 레지스트리 확인은 진짜 PowerShell 창에서 합니다. Claude 앱 안의 명령창은 앱 전용 레지스트리를 봅니다.
 - 설치 파일은 `/S`(옷 포함)와 `/S /NoOutfits`(옷 제외)를 둘 다 시험합니다.
 - `~/.peddy/settings.json`은 설치판과 개발판이 같이 씁니다. 시험할 때는 임시 설정을 씁니다.
-- 릴리스 순서: 버전과 CHANGELOG 수정 → 시험 → 빌드와 설치 확인 → `main` push → 태그 → `Peddy-Setup.exe`와 zip 첨부 → 로그인하지 않은 상태로 내려받아 해시 비교.
+- 릴리스 순서: 버전, CHANGELOG, README(맨 위 내려받기 줄의 버전 번호와 버전 기록 표) 수정 → 시험 → 빌드와 설치 확인 → `main` push → 태그 → `Peddy-Setup.exe`와 zip 첨부 → 로그인하지 않은 상태로 내려받아 해시 비교.
 
 ## 정한 것과 이유
 

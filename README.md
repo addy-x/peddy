@@ -2,7 +2,7 @@
 
 작업 표시줄 위를 날아다니거나 뛰어다니는 작은 펫입니다. 처음 만나는 펫은 가오리 Manto입니다. 시각을 알려 주고 Claude Code의 답변을 말풍선으로 띄웁니다. Windows 전용입니다.
 
-**[⬇ 설치 파일 내려받기 (Peddy-Setup.zip)](https://github.com/addy-x/peddy/releases/latest/download/Peddy-Setup.zip)** · [버전 기록](#버전-기록)
+**[⬇ Peddy 0.13.0 내려받기 (Peddy-Setup.zip)](https://github.com/addy-x/peddy/releases/latest/download/Peddy-Setup.zip)** · [버전 기록](#버전-기록)
 
 ![Peddy의 캐릭터 18가지. 위는 날아다니는 Manto, Twirl, Mochi, Echo, Bloop, Zip, 아래는 땅에서 다니는 Bonk, Donut, Tank, Lotl, Maple, Nimbus, Pip, Yuzu, Inky, Coco, Hugo, Lime](docs/images/characters.png)
 
@@ -36,7 +36,7 @@
 
 64비트 Windows에서 씁니다. 관리자 권한도 Python도 필요 없습니다.
 
-1. [Peddy-Setup.zip](https://github.com/addy-x/peddy/releases/latest/download/Peddy-Setup.zip)을 내려받아 압축을 풉니다. (우클릭 → `압축 풀기`)
+1. 맨 위에서 받은 `Peddy-Setup.zip`의 압축을 풉니다. (우클릭 → `압축 풀기`)
 2. 안에 있는 `Peddy-Setup.exe`를 실행합니다. "Windows의 PC 보호" 창이 뜨면 `추가 정보` → `실행`을 누릅니다. 서명하지 않은 파일이라 나오는 안내입니다.
 3. `확인`을 누르고 달마다 갈아입는 옷도 설치할지 고릅니다. 옷까지 설치하면 약 70MB를 더 씁니다. 두 경우의 용량이 그 창에 나옵니다.
 4. 설치가 끝나면 바로 켤 수 있습니다. 다음부터는 시작 메뉴에서 `Peddy`를 찾습니다.
