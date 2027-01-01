@@ -2,7 +2,7 @@
 
 ## 2027-01-01 Teams 이모티콘과 업데이트 뒤 말풍선 (브랜치 `teams-emoticons`, main 99fc218에서 시작)
 
-집 PC의 시험판(`experiments`)을 받아 앱에 넣었습니다. 릴리스할지는 Addy가 정합니다.
+집 PC의 시험판(`experiments`)을 받아 앱에 넣었습니다. Addy가 집 PC에서 써 보고 릴리스하기로 해 0.14.0으로 냈습니다.
 
 **한 일**
 
@@ -20,38 +20,13 @@
 - 흉내 낸 Teams에서 메뉴 열기, 넣기(160px, 200px, 투명한 배경), 클립보드 되돌리기, 글자, 크기, 압정, 별, 순서 끌기. 입력칸에 온 키는 Ctrl과 V뿐이었습니다. 일부러 오류를 내도 계속 돌았습니다.
 - 0.13.0이 남기는 `updates.json`으로 켜면 말풍선이 한 번 나옵니다.
 
-**못 본 것**: 진짜 Windows와 진짜 Teams. Wine에는 UI Automation이 모자라 버튼 자리 찾기만 흉내로 바꿨습니다(그 코드는 시험판에서 그대로 옮김). `install.ps1`은 바뀌지 않았고 여기서 돌리지 않았습니다.
+**여기서 못 본 것**: 진짜 Windows와 진짜 Teams. Wine에는 UI Automation이 모자라 버튼 자리 찾기만 흉내로 바꿨습니다(그 코드는 시험판에서 그대로 옮김). `install.ps1`은 바뀌지 않았고 여기서 돌리지 않았습니다.
 
-**집 PC에서 확인할 순서**
+**집 PC에서**
 
-PowerShell 창에 그대로 붙여 넣습니다. 쓰던 저장소는 건드리지 않고 새 폴더를 씁니다.
+커밋 f02962f를 받아 설치 파일을 만들고 설치했습니다. Addy가 써 보고 잘 된다고 했습니다. 릴리스에 붙인 것도 그때 만든 파일입니다.
 
-1. 시험판 버튼이 켜져 있으면 끕니다.
-   ```powershell
-   Get-CimInstance Win32_Process | Where-Object CommandLine -like '*teams_button.py*' | ForEach-Object { Stop-Process -Id $_.ProcessId }
-   ```
-2. 받아서 설치 파일을 만듭니다.
-   ```powershell
-   cd $HOME
-   git clone --depth 1 -b teams-emoticons https://github.com/addy-x/peddy peddy-0.14.0
-   cd peddy-0.14.0
-   py -m venv .venv
-   .venv\Scripts\python.exe -m pip install -r requirements.txt pyinstaller
-   .venv\Scripts\python.exe packaging\build.py
-   ```
-3. 설치합니다. 쓰던 Peddy는 저절로 꺼지고 바뀝니다.
-   ```powershell
-   .\dist\Peddy-Setup.exe
-   ```
-4. 눈으로 봅니다.
-   - [ ] Peddy가 켜지고 몇 초 뒤 "Peddy 0.14.0으로 업데이트했어요" 말풍선이 나온다
-   - [ ] Teams에서 나와의 채팅을 열면 서식 버튼 왼쪽에 버튼이 하나만 뜬다
-   - [ ] 메뉴에 시험판에서 쓰던 즐겨찾기와 순서가 그대로 있다
-   - [ ] 이모티콘을 누르면 입력칸에 들어가고, 보내지지는 않는다
-   - [ ] 트레이 메뉴 `Teams 이모티콘 버튼`을 끄면 버튼이 사라지고, 켜면 다시 나온다
-   - [ ] 따로 띄운 채팅 창과 스레드 답글 칸에서도 버튼이 제자리에 뜬다
-   - [ ] Peddy를 종료하면 버튼도 사라진다
-5. 되돌리고 싶으면 [Releases](https://github.com/addy-x/peddy/releases)의 0.13.0을 덮어 설치합니다.
+아직 못 본 것은 따로 띄운 채팅 창, 스레드 답글 칸, 서식 줄을 펼쳤을 때, `업데이트` 버튼으로 0.13.0에서 올라오는 것입니다.
 
 ## 2026-12-27 새 버전 알림과 업데이트 (브랜치 `new-version-news`, main f9d8dba에서 시작)
 

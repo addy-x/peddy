@@ -6,9 +6,9 @@
 
 ## 지금 상태 (2027-01-01 확인)
 
-- 0.14.0을 준비하고 있습니다(브랜치 `teams-emoticons`). Teams 이모티콘과, 업데이트한 뒤 바뀐 내용을 알리는 말풍선이 들어 있습니다. 집 PC에서 확인하면 릴리스할지 정합니다. 기록: [클라우드](docs/기록-cloud.md), [집 PC](docs/기록-home.md).
-- 나와 있는 버전은 0.13.0입니다. 태그 `v0.13.0`은 `afaefb9`이고, 릴리스가 Latest입니다. 공개 저장소입니다.
-- 이 노트북에도 받은 설치 파일로 0.13.0을 설치했습니다. Peddy, AI Battery 1.1.0, Memos 4.1.0, Hotzone Converter 0.4.0을 모두 최신으로 알아봅니다.
+- 버전 0.14.0(태그 `v0.14.0`). Teams 이모티콘과, 업데이트한 뒤 바뀐 내용을 알리는 말풍선이 들어갔습니다. 공개 저장소입니다. 집 PC에 설치해 Addy가 써 봤습니다. 기록: [클라우드](docs/기록-cloud.md), [집 PC](docs/기록-home.md).
+- 앞 버전 0.13.0의 태그 `v0.13.0`은 `afaefb9`입니다.
+- 노트북에는 받은 설치 파일로 0.13.0을 설치했습니다. Peddy, AI Battery 1.1.0, Memos 4.1.0, Hotzone Converter 0.4.0을 모두 최신으로 알아봅니다.
 - 새 버전 알림과 `업데이트` 버튼(브랜치 `new-version-news`)이 0.13.0에 들어갔습니다. 기록: [집 PC와 클라우드](docs/기록-cloud.md), [노트북](docs/기록-notebook.md).
 - `monthly-outfits`, `new-tricks`는 `main`에 다 들어갔습니다. `winter-art`에는 `main`에 없는 커밋이 28개 있습니다. 옷과 재주의 원본 그림을 모아 둔 브랜치라 지우지 않습니다.
 
@@ -53,7 +53,6 @@ powershell -ExecutionPolicy Bypass -File packaging\install.ps1
 
 ## 남은 일
 
-- 0.14.0을 집 PC에서 확인하기(순서는 [docs/기록-cloud.md](docs/기록-cloud.md) 맨 아래). 그다음 릴리스할지 정하고, 그날로 CHANGELOG와 README의 날짜를 맞춥니다.
 - Teams: 따로 띄운 채팅 창, 스레드 답글 칸, 서식 줄을 펼쳤을 때는 아직 못 봤습니다. 영어 Teams에서는 버튼이 나오지 않습니다(`peddy/teams/button.py`의 `NAMES`).
 - 0.13.0에서 다음 버전으로 진짜 GitHub 릴리스를 `업데이트` 버튼으로 받는 것은 다음 릴리스 때 처음 볼 수 있습니다.
 - 버튼으로 Hotzone Converter를 업데이트하는 것은 자동 시험만 통과했습니다. 0.4.0보다 새 버전이 나와야 볼 수 있습니다.
@@ -66,7 +65,7 @@ powershell -ExecutionPolicy Bypass -File packaging\install.ps1
 
 ## 최근 작업
 
-- 01-01(2027): 0.14.0 준비. Teams 이모티콘을 앱에 넣고, 업데이트 뒤 말풍선을 만듦(클라우드)
+- 01-01(2027): 0.14.0 릴리스. Teams 이모티콘을 앱에 넣고, 업데이트 뒤 말풍선을 만듦(클라우드), 설치 파일은 집 PC에서 만듦
 - 01-01(2027): Teams 이모티콘 메뉴 시험판과 20가지 그림 45개씩(집 PC)
 - 12-28: 0.13.0 릴리스(새 버전 알림과 `업데이트` 버튼). 로그인하지 않고 받은 파일의 SHA-256이 빌드, API의 digest와 같음
 - 12-28: 노트북에서 `new-version-news` 확인(자동 시험, 빌드, 틀린 파일 거절). 0.12.0으로 되돌림
