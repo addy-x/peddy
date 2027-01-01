@@ -4,9 +4,10 @@
 
 **무엇:** Windows 작업 표시줄 위를 돌아다니는 트레이 펫. 남은 AI 사용량과 Claude Code의 답변을 말풍선으로 보여 줍니다.
 
-## 지금 상태 (2026-12-28 확인)
+## 지금 상태 (2027-01-01 확인)
 
-- 버전 0.13.0. 태그 `v0.13.0`은 `afaefb9`이고, 릴리스가 Latest입니다. 공개 저장소입니다.
+- 0.14.0을 준비하고 있습니다(브랜치 `teams-emoticons`). Teams 이모티콘과, 업데이트한 뒤 바뀐 내용을 알리는 말풍선이 들어 있습니다. 집 PC에서 확인하면 릴리스할지 정합니다. 기록: [클라우드](docs/기록-cloud.md), [집 PC](docs/기록-home.md).
+- 나와 있는 버전은 0.13.0입니다. 태그 `v0.13.0`은 `afaefb9`이고, 릴리스가 Latest입니다. 공개 저장소입니다.
 - 이 노트북에도 받은 설치 파일로 0.13.0을 설치했습니다. Peddy, AI Battery 1.1.0, Memos 4.1.0, Hotzone Converter 0.4.0을 모두 최신으로 알아봅니다.
 - 새 버전 알림과 `업데이트` 버튼(브랜치 `new-version-news`)이 0.13.0에 들어갔습니다. 기록: [집 PC와 클라우드](docs/기록-cloud.md), [노트북](docs/기록-notebook.md).
 - `monthly-outfits`, `new-tricks`는 `main`에 다 들어갔습니다. `winter-art`에는 `main`에 없는 커밋이 28개 있습니다. 옷과 재주의 원본 그림을 모아 둔 브랜치라 지우지 않습니다.
@@ -24,7 +25,7 @@ powershell -ExecutionPolicy Bypass -File packaging\install.ps1
 - 설치와 레지스트리 확인은 진짜 PowerShell 창에서 합니다. Claude 앱 안의 명령창은 앱 전용 레지스트리를 봅니다.
 - 설치 파일은 `/S`(옷 포함)와 `/S /NoOutfits`(옷 제외)를 둘 다 시험합니다.
 - `~/.peddy/settings.json`은 설치판과 개발판이 같이 씁니다. 시험할 때는 임시 설정을 씁니다.
-- 릴리스 순서: 버전, CHANGELOG, README(맨 위 내려받기 줄의 버전 번호와 버전 기록 표) 수정 → 시험 → 빌드와 설치 확인 → `main` push → 태그 → `Peddy-Setup.exe`와 zip 첨부 → 로그인하지 않은 상태로 내려받아 해시 비교.
+- 릴리스 순서: 버전, CHANGELOG, `peddy/whatsnew.py`(업데이트 뒤 말풍선), README(맨 위 내려받기 줄의 버전 번호와 버전 기록 표) 수정 → 시험 → 빌드와 설치 확인 → `main` push → 태그 → `Peddy-Setup.exe`와 zip 첨부 → 로그인하지 않은 상태로 내려받아 해시 비교.
 
 ## 정한 것과 이유
 
@@ -33,6 +34,9 @@ powershell -ExecutionPolicy Bypass -File packaging\install.ps1
 - **메인 캐릭터는 Manto, 테두리는 검은색:** 흰 테두리는 없앴습니다.
 - **옷은 캐릭터를 통째로 다시 그림:** 옷만 따로 그려 겹치니 품질이 떨어졌습니다.
 - **그림은 Gemini 웹에서 두 벌씩 묶어 뽑음:** 유료 기능과 다른 계정은 쓰지 않습니다. 방법과 한도는 [docs/image-making.md](docs/image-making.md)에 있습니다.
+- **Teams 버튼은 따로 도는 프로그램(`Peddy.exe --teams`):** 다른 앱의 화면을 읽고 클립보드를 빌려 쓰는 일이라, 잘못되어도 펫이 멈추지 않게 나눴습니다. 모니터마다 배율이 달라도 되는 것도 이 덕분입니다. Teams의 창이 있을 때만 켜지고 Peddy가 끝나면 같이 끝납니다.
+- **Teams에서 보내기는 누르지 않음:** 입력칸에 넣기만 합니다. 대화 글은 읽지 않습니다.
+- **이모티콘은 240px WebP:** 가장 크게 넣을 때가 200px입니다. 원본은 집 PC에 있고 `packaging/make_emoticons.py`로 줄입니다. 원본 220MB는 저장소에 넣지 않습니다.
 - **공개 저장소라 커밋 작성자는 GitHub noreply 주소만** 쓰고 강제 push는 하지 않습니다.
 - **말풍선 겹침은 그대로 둔다:** 나는 캐릭터는 말풍선 꼬리와 7~10px 겹칠 수 있습니다. 옷과 상관없이 원래 있던 것으로 짐작합니다.
 - **새 캐릭터는 더 넣지 않는다:** 지금 있는 18가지로 갑니다.
@@ -49,9 +53,11 @@ powershell -ExecutionPolicy Bypass -File packaging\install.ps1
 
 ## 남은 일
 
+- 0.14.0을 집 PC에서 확인하기(순서는 [docs/기록-cloud.md](docs/기록-cloud.md) 맨 아래). 그다음 릴리스할지 정하고, 그날로 CHANGELOG와 README의 날짜를 맞춥니다.
+- Teams: 따로 띄운 채팅 창, 스레드 답글 칸, 서식 줄을 펼쳤을 때는 아직 못 봤습니다. 영어 Teams에서는 버튼이 나오지 않습니다(`peddy/teams/button.py`의 `NAMES`).
 - 0.13.0에서 다음 버전으로 진짜 GitHub 릴리스를 `업데이트` 버튼으로 받는 것은 다음 릴리스 때 처음 볼 수 있습니다.
 - 버튼으로 Hotzone Converter를 업데이트하는 것은 자동 시험만 통과했습니다. 0.4.0보다 새 버전이 나와야 볼 수 있습니다.
-- 다음에 시험판을 만들 때는 `packaging/try_update.py`의 `OLD`와 `NEW`를 0.13.0보다 높게 고칩니다.
+- `packaging/try_update.py`는 0.13.1에서 0.14.0으로 올려 봅니다. 0.14.0이 나온 뒤에는 `OLD`와 `NEW`를 더 높게 고칩니다.
 - 설치 폴더의 파일이 잡힌 채 `업데이트` 버튼을 누르는 경우는 화면에서 못 봤습니다. 자동 시험만 통과했습니다.
 - 노트북의 백업 `~\peddy-update-backup`은 Addy가 괜찮다고 하면 지웁니다.
 - 0.11.0과 0.12.0을 실제 화면에서 눈으로 보기. 작업할 때 노트북이 잠겨 있어 못 봤습니다. 설치 창 문구, 옷 메뉴, Lime의 뿔과 모자, 새 재주가 대상입니다.
@@ -60,6 +66,8 @@ powershell -ExecutionPolicy Bypass -File packaging\install.ps1
 
 ## 최근 작업
 
+- 01-01(2027): 0.14.0 준비. Teams 이모티콘을 앱에 넣고, 업데이트 뒤 말풍선을 만듦(클라우드)
+- 01-01(2027): Teams 이모티콘 메뉴 시험판과 20가지 그림 45개씩(집 PC)
 - 12-28: 0.13.0 릴리스(새 버전 알림과 `업데이트` 버튼). 로그인하지 않고 받은 파일의 SHA-256이 빌드, API의 digest와 같음
 - 12-28: 노트북에서 `new-version-news` 확인(자동 시험, 빌드, 틀린 파일 거절). 0.12.0으로 되돌림
 - 12-27: 새 버전 알림과 `업데이트` 버튼, 집 PC에서 확인

@@ -1,5 +1,58 @@
 # 작업 기록: 클라우드에서 한 일
 
+## 2027-01-01 Teams 이모티콘과 업데이트 뒤 말풍선 (브랜치 `teams-emoticons`, main 99fc218에서 시작)
+
+집 PC의 시험판(`experiments`)을 받아 앱에 넣었습니다. 릴리스할지는 Addy가 정합니다.
+
+**한 일**
+
+- `peddy/teams`: 버튼(`button.py`), 메뉴(`menu.py`), 기억하는 것(`book.py`), 붙여 넣기(`paste.py`), 아이콘(`icons.py`). 화면과 쓰는 법은 시험판 그대로입니다.
+- `peddy/teams/__init__.py`: Teams의 창이 있으면 `Peddy.exe --teams`를 켭니다. 오류로 끝나면 10초, 1분, 10분, 1시간 뒤에 다시 켜 봅니다.
+- 버튼 쪽은 Peddy가 끝나거나, 트레이 메뉴에서 끄거나, Teams의 창이 30초 동안 없으면 스스로 끝납니다.
+- 설정은 `~/.peddy/teams.json`, 오류는 `~/.peddy/teams.log`. 시험판의 `~/.peddy-teams-test.json`은 처음 한 번 이어받고 지우지 않습니다.
+- `peddy/emoticons`: 320px WebP를 240px로 줄임. 1800장이 45.5MB에서 26.7MB.
+- `peddy/whatsnew.py`: 새 버전으로 처음 켜졌을 때 할 말. `업데이트` 버튼으로 했을 때도, 직접 덮어 설치했을 때도 한 번 말합니다. `updates.json`의 `ran`에 마지막으로 돈 버전을 적어 압니다.
+
+**확인한 것**
+
+- 자동 시험은 리눅스에서 돌렸습니다. `-transparentcolor`를 쓰는 시험 하나는 리눅스에서 전부터 안 됩니다.
+- Windows용 Python과 PyInstaller를 Wine에서 돌려 설치 파일을 만들었고(133.5MB, 0.13.0은 108.7MB), 만든 `Peddy.exe`를 켰습니다. Teams를 흉내 낸 창이 생기면 버튼 프로그램이 켜지고, 메뉴에서 끄거나 Peddy를 강제로 끝내면 따라 끝납니다.
+- 흉내 낸 Teams에서 메뉴 열기, 넣기(160px, 200px, 투명한 배경), 클립보드 되돌리기, 글자, 크기, 압정, 별, 순서 끌기. 입력칸에 온 키는 Ctrl과 V뿐이었습니다. 일부러 오류를 내도 계속 돌았습니다.
+- 0.13.0이 남기는 `updates.json`으로 켜면 말풍선이 한 번 나옵니다.
+
+**못 본 것**: 진짜 Windows와 진짜 Teams. Wine에는 UI Automation이 모자라 버튼 자리 찾기만 흉내로 바꿨습니다(그 코드는 시험판에서 그대로 옮김). `install.ps1`은 바뀌지 않았고 여기서 돌리지 않았습니다.
+
+**집 PC에서 확인할 순서**
+
+PowerShell 창에 그대로 붙여 넣습니다. 쓰던 저장소는 건드리지 않고 새 폴더를 씁니다.
+
+1. 시험판 버튼이 켜져 있으면 끕니다.
+   ```powershell
+   Get-CimInstance Win32_Process | Where-Object CommandLine -like '*teams_button.py*' | ForEach-Object { Stop-Process -Id $_.ProcessId }
+   ```
+2. 받아서 설치 파일을 만듭니다.
+   ```powershell
+   cd $HOME
+   git clone --depth 1 -b teams-emoticons https://github.com/addy-x/peddy peddy-0.14.0
+   cd peddy-0.14.0
+   py -m venv .venv
+   .venv\Scripts\python.exe -m pip install -r requirements.txt pyinstaller
+   .venv\Scripts\python.exe packaging\build.py
+   ```
+3. 설치합니다. 쓰던 Peddy는 저절로 꺼지고 바뀝니다.
+   ```powershell
+   .\dist\Peddy-Setup.exe
+   ```
+4. 눈으로 봅니다.
+   - [ ] Peddy가 켜지고 몇 초 뒤 "Peddy 0.14.0으로 업데이트했어요" 말풍선이 나온다
+   - [ ] Teams에서 나와의 채팅을 열면 서식 버튼 왼쪽에 버튼이 하나만 뜬다
+   - [ ] 메뉴에 시험판에서 쓰던 즐겨찾기와 순서가 그대로 있다
+   - [ ] 이모티콘을 누르면 입력칸에 들어가고, 보내지지는 않는다
+   - [ ] 트레이 메뉴 `Teams 이모티콘 버튼`을 끄면 버튼이 사라지고, 켜면 다시 나온다
+   - [ ] 따로 띄운 채팅 창과 스레드 답글 칸에서도 버튼이 제자리에 뜬다
+   - [ ] Peddy를 종료하면 버튼도 사라진다
+5. 되돌리고 싶으면 [Releases](https://github.com/addy-x/peddy/releases)의 0.13.0을 덮어 설치합니다.
+
 ## 2026-12-27 새 버전 알림과 업데이트 (브랜치 `new-version-news`, main f9d8dba에서 시작)
 
 Addy가 시안을 보고 "이대로 만들어 줘", 이어서 버튼을 `업데이트`와 `다운로드`로 나누자고 한 기능입니다. GitHub에 올릴지와 릴리스할지는 Addy가 정합니다.

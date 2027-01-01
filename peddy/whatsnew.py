@@ -5,7 +5,7 @@ without lines, e.g. one that only mends something, just says that it is there.
 """
 from __future__ import annotations
 
-NEW = {"0.14.0": ("Teams 입력칸 옆에 이모티콘", "버튼이 생겼어요", "누르면 자세히 볼 수 있어요")}
+NEW = {"0.14.0": ("Teams 이모티콘이 생겼어요", "입력칸 옆 버튼에 있어요", "누르면 자세히 볼 수 있어요")}
 
 
 def lines(version: str) -> tuple[str, ...]:
