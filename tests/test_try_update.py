@@ -17,7 +17,7 @@ def test_the_copy_asks_this_computer_and_the_project_stays_as_it_is(tmp_path):
     try_update.copy(tmp_path / "old", try_update.OLD, True)
     try_update.copy(tmp_path / "new", try_update.NEW, False)
     read = lambda name, file: (tmp_path / name / "peddy" / file).read_text("utf-8")
-    assert '__version__ = "0.12.1"' in read("old", "__init__.py") and '__version__ = "0.12.2"' in read("new", "__init__.py")
+    assert '__version__ = "0.13.1"' in read("old", "__init__.py") and '__version__ = "0.14.0"' in read("new", "__init__.py")
     assert f'API = "{try_update.HERE}/api"' in read("old", "updates.py") and f'FILES = "{try_update.HERE}"' in read("old", "installer.py")
     assert read("new", "updates.py") == before == (try_update.ROOT / "peddy" / "updates.py").read_text("utf-8")
     assert (tmp_path / "new" / "packaging" / "install.ps1").read_bytes().startswith(b"\xef\xbb\xbf")

@@ -1,7 +1,7 @@
 """Tries out "업데이트" on this computer without a release: an older test build asks this script in place of GitHub.
 
-  .venv/Scripts/python.exe packaging/try_update.py build            build/try/old (0.12.1, asks this script) and
-                                                                    build/try/new (0.12.2, as it would be released)
+  .venv/Scripts/python.exe packaging/try_update.py build            build/try/old (0.13.1, asks this script) and
+                                                                    build/try/new (0.14.0, as it would be released)
   .venv/Scripts/python.exe packaging/try_update.py serve            stands in for GitHub until Ctrl+C
   .venv/Scripts/python.exe packaging/try_update.py serve --wrong    gives another SHA-256: nothing may be installed
 
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TRY = ROOT / "build" / "try"
-OLD, NEW = "0.12.1", "0.12.2"
+OLD, NEW = "0.13.1", "0.14.0"
 PORT = 8765
 HERE = f"http://127.0.0.1:{PORT}"
 NOT_COPIED = shutil.ignore_patterns(".git", ".venv", "build", "dist", "docs", "tests", "__pycache__", ".pytest_cache")

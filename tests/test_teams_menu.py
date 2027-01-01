@@ -36,7 +36,7 @@ class Desk:
     def add(self, name: str, many: int) -> None:
         (self.at / "pics" / name).mkdir(parents=True)
         for i in range(many):
-            Image.new("RGBA", (36, 36), (0, 160, 200, 255)).save(self.at / "pics" / name / f"{i + 1:02}.webp")
+            Image.new("RGBA", (36, 36), (0, 160, 200, 255)).save(self.at / "pics" / name / f"{i + 1:02}.webp", lossless=True)
 
     def use(self, pet: str, **more) -> None:
         (self.at / "peddy.json").write_text(json.dumps({"pet": pet, "shown": True, **more}), encoding="utf-8")
@@ -322,7 +322,7 @@ def test_recent_cannot_be_sorted():
 def test_new_pictures_come_last_once_sorted():
     d = Desk(many=3)
     d.put(0, 2)
-    Image.new("RGBA", (9, 9)).save(d.at / "pics" / "Manto" / "00.webp")
+    Image.new("RGBA", (9, 9)).save(d.at / "pics" / "Manto" / "00.webp", lossless=True)
     d.menu.open()
     assert d.shown() == [2, 3, 1, 0]
 
@@ -380,7 +380,7 @@ def test_pick_star_size_pin():
 def test_text_on_and_off():
     d = Desk()
     (d.at / "pics" / "Manto" / "notext").mkdir()
-    Image.new("RGBA", (36, 36), (250, 0, 0, 255)).save(d.at / "pics" / "Manto" / "notext" / "02.webp")
+    Image.new("RGBA", (36, 36), (250, 0, 0, 255)).save(d.at / "pics" / "Manto" / "notext" / "02.webp", lossless=True)
     d.menu.open()
     assert d.book.text and len(d.menu.items) == 15 and d.book.path("Manto/02").parent.name == "Manto"
     d.button(1, "star")

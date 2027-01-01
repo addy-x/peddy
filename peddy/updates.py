@@ -4,7 +4,7 @@ Every half a minute it looks which of them are installed (the registry, no netwo
 number of the newest release of those. Only the name of the repository is sent. Both happen in another thread, so that
 neither a slow disk nor a missing network stops the pet; what they found is handed to the window's thread.
 
-~/.peddy/updates.json keeps the answers of the day, and which versions you put off with "다음에".
+~/.peddy/updates.json keeps the answers of the day, which versions you put off with "다음에", and which version of Peddy ran last.
 
 To add an app: a line in APPS, a picture in peddy/apps, and its way in `Finder` if it has no entry among the installed apps.
 """
@@ -26,7 +26,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import __version__, art, ring, store, theme
+from . import __version__, art, ring, store, theme, whatsnew
 from .bubble import Line
 
 log = logging.getLogger("peddy")
@@ -149,6 +149,13 @@ def news(notices: list[Notice]) -> Line:
     return Line(f"새 버전이 {len(notices)}개 나왔어요", "\n".join((*lines, press)), theme.NEW)
 
 
+def hello(version: str, blue: tuple[str, str]) -> Line:
+    """What the pet says when it is back as a newer version."""
+    told = whatsnew.lines(version)
+    return Line(f"Peddy {version}{'으로' if version[-1:] in '036' else '로'} 업데이트했어요", "\n".join(told), blue, PEDDY.page) if told \
+        else Line("Peddy를 업데이트했어요", f"이제 {ending(version, '이에요', '예요')}", blue)
+
+
 # ---- what is installed -------------------------------------------------------------------------
 
 def _values(key: str) -> dict:
@@ -262,6 +269,9 @@ class Updates:
         self.can: set[str] = set()                      # those that an installer has put where they are
         self.was_updating = pairs("updating")           # before this start: {"version", "at"}, or {}
         self.now_updating: dict[str, str] = {}
+        # which Peddy ran before this one: None if none did, "" for one up to 0.13.0, which did not write it down
+        ran = saved.get("ran")
+        self.ran = ran if isinstance(ran, str) else "" if saved or (self.path.parent / store.SETTINGS.name).exists() else None
         self.writing = threading.Lock()                 # `updating` is also called by the installer's thread
         self.replacing = lambda: ""     # set by the app: which one is being replaced right now
         self.busy, self.scan_at, self.ask_at, self.failed = False, 0.0, clock() + FIRST_S, 0
@@ -319,6 +329,13 @@ class Updates:
         self.save()
         at = was.get("at", "")
         return was["version"], not newer(was["version"], __version__), at.isdecimal() and 0 <= time.time() - int(at) < 600
+
+    def installed_by_hand(self) -> bool:
+        """Once after the start, if a newer Peddy was put over an older one without "업데이트"."""
+        ran, self.ran = self.ran, __version__
+        if ran != __version__:
+            self.save()
+        return ran is not None and (not ran or newer(__version__, ran))
 
     # ---- the rounds
 
@@ -382,4 +399,4 @@ class Updates:
     def _write(self) -> None:
         with self.writing:
             store.write_json(self.path, {"latest": self.latest, "asked": self.asked, "put_off": self.put_off,
-                                         "updating": self.now_updating})
+                                         "updating": self.now_updating, "ran": self.ran if self.ran is not None else ""})

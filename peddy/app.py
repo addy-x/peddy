@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import art, autostart, figure, pet, sources, store, teams, theme, updates
 from .bubble import Line, start
-from .installer import BAD, Installer, updated
+from .installer import BAD, SAID, Installer
 from .sources.clock import hour_name
 from .win import bitmap
 
@@ -143,12 +143,15 @@ class App:
     def look_for_updates(self) -> None:
         self.updates.tick(self.on("updates"))
         self.installer.tick()
-        if was := self.updates.outcome():
+        by_hand, was = self.updates.installed_by_hand(), self.updates.outcome()
+        if was:
             version, there, just_now = was
-            self.say(updated(updates.PEDDY, version) if there else
+            self.say(updates.hello(updates.__version__, SAID) if there else
                      Line("Peddy를 업데이트하지 못했어요", "쓰던 버전으로 다시 켰어요", BAD))
             if just_now and not there:
                 start(updates.PEDDY.page)
+        elif by_hand and self.on("updates"):
+            self.say(updates.hello(updates.__version__, SAID))
         while self.pet and self.unsaid:
             self.pet.announce(self.unsaid.pop(0), keep=600)
         if self.pet and self.on("updates") and (line := self.updates.to_say()):

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image, ImageFont
 
-from peddy import __version__, app, store, updates
+from peddy import __version__, app, store, updates, whatsnew
 from peddy.updates import APPS, PEDDY, RUN, UNINSTALL, Finder, Notice, Updates, ending, newer, news, number, program, tidy
 
 BATTERY, MEMOS, HOTZONE = APPS[1:]
@@ -382,7 +382,7 @@ def test_a_broken_file_is_as_good_as_none(make, tmp_path, text):
     assert u.notices() == []
     make.wait(u, 60)
     assert names(u) == [("Memos", "4.2.0")]
-    assert set(store.read_json(u.path)) == {"latest", "asked", "put_off", "updating"}
+    assert set(store.read_json(u.path)) == {"latest", "asked", "put_off", "updating", "ran"}
 
 
 def test_a_full_disk_does_not_stop_it(make, monkeypatch):
@@ -412,6 +412,40 @@ def test_the_switch_and_what_the_pet_says(make):
     a.settings["updates"] = True
     a.later()
     assert a.notices() == []
+
+
+@pytest.mark.parametrize("before, said", [
+    (None, []),                                                                         # the very first start
+    ({"latest": {"Peddy": "0.14.0"}, "updating": {"version": __version__, "at": "1"}}, ["업데이트했어요"]),     # by 0.13.0, as it writes it
+    ({"latest": {}}, ["업데이트했어요"]),                                                # by hand over 0.13.0
+    ({"ran": "0.1.0"}, ["업데이트했어요"]), ({"ran": __version__}, []), ({"ran": "99.0.0"}, []),
+    ({"ran": "0.13.0", "updating": {"version": "99.0.0", "at": "1"}}, ["업데이트하지 못했어요"])])
+def test_the_first_start_of_a_new_version_tells_what_is_new(tmp_path, before, said):
+    path = tmp_path / "home" / "updates.json"
+    if before is not None:
+        store.write_json(path, before)
+    for again in (said, []):        # once
+        a, lines = app.App.__new__(app.App), []
+        a.settings, a.unsaid, a.installer = {}, [], SimpleNamespace(tick=lambda: None)
+        a.pet = SimpleNamespace(announce=lambda line, keep: lines.append(line))
+        a.updates = Updates(lambda fn: None, path=path, find=dict, ask=lambda app: "", clock=lambda: 0.0)
+        a.look_for_updates()
+        assert len(lines) == len(again) and all(line.title.endswith(end) for line, end in zip(lines, again))
+        assert store.read_json(path)["ran"] == __version__
+
+
+def test_an_older_settings_file_is_enough_to_know_that_it_is_an_update(tmp_path):
+    store.write_json(tmp_path / "settings.json", {"pet": "Coco"})        # 0.12.0 had no updates.json
+    assert Updates(lambda fn: None, path=tmp_path / "updates.json", find=dict).installed_by_hand()
+
+
+def test_the_news_about_this_version_fits_the_card():
+    line = updates.hello("0.14.0", ("#000000", "#ffffff"))
+    assert line.title == "Peddy 0.14.0으로 업데이트했어요" and line.opens == PEDDY.page
+    assert all(len(text) <= 17 for lines in whatsnew.NEW.values() for text in lines) and max(map(len, whatsnew.NEW.values())) <= 3
+    assert all(number(version) for version in whatsnew.NEW)
+    plain = updates.hello("0.14.1", ("#000000", "#ffffff"))
+    assert (plain.title, plain.text, plain.opens) == ("Peddy를 업데이트했어요", "이제 0.14.1이에요", "")
 
 
 def test_it_waits_for_a_hidden_pet(make):
