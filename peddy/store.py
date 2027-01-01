@@ -1,4 +1,5 @@
-"""Peddy's own files, all in ~/.peddy: settings.json, updates.json, peddy.log and pets/ (your own pictures).
+"""Peddy's own files, all in ~/.peddy: settings.json, updates.json, peddy.log, pets/ (your own
+pictures), and teams.json and teams.log of the emoticon menu in Teams.
 
 Files of other apps are read by the modules in sources/, and never written.
 """
@@ -14,11 +15,16 @@ LOG = HOME / "peddy.log"
 PETS = HOME / "pets"
 
 
+def parse(path: Path) -> dict:
+    """OSError or ValueError if the file is missing, broken or being replaced right now."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
 def read_json(path: Path) -> dict:
-    """{} if the file is missing, broken or being replaced right now."""
+    """{} in place of an error."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        return parse(path)
     except (OSError, ValueError):
         return {}
 

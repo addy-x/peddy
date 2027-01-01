@@ -48,6 +48,7 @@ def main() -> None:
         "--add-data", f"{ROOT / 'peddy' / 'pets'}{os.pathsep}peddy/pets",
         "--add-data", f"{ROOT / 'peddy' / 'frames'}{os.pathsep}peddy/frames",
         "--add-data", f"{ROOT / 'peddy' / 'apps'}{os.pathsep}peddy/apps",
+        "--add-data", f"{ROOT / 'peddy' / 'emoticons'}{os.pathsep}peddy/emoticons",
         "--distpath", str(ROOT / "dist"), "--workpath", str(BUILD), "--specpath", str(BUILD),
     ])
     shutil.copytree(BUILD / "licenses", ROOT / "dist" / NAME / "licenses")

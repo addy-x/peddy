@@ -9,6 +9,9 @@ if "--cwd" in sys.argv:
     os.chdir(root)
     sys.path.insert(0, root)
 
-from peddy.app import main  # noqa: E402
+if "--teams" in sys.argv:       # the button in Teams runs apart from the pet, see peddy/teams
+    from peddy.teams.button import main  # noqa: E402
+else:
+    from peddy.app import main  # noqa: E402
 
 sys.exit(main())

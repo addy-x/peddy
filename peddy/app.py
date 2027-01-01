@@ -19,7 +19,7 @@ from datetime import date, datetime
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import art, autostart, figure, pet, sources, store, theme, updates
+from . import art, autostart, figure, pet, sources, store, teams, theme, updates
 from .bubble import Line, start
 from .installer import BAD, Installer, updated
 from .sources.clock import hour_name
@@ -82,6 +82,7 @@ class App:
         self.updates = updates.Updates(self.call, self.changed)
         self.installer = Installer(self.call, self.updates, self.say, start)
         self.updates.replacing = lambda: self.installer.replacing
+        self.teams = teams.Keeper()
         self.painted: tuple = ()  # Installer.state when the bubble was painted last
         self.unsaid: list[Line] = []    # how updates ended, until there is a pet to say it
 
@@ -118,6 +119,10 @@ class App:
                 self.pet.bubble.paint()
         except Exception:  # noqa: BLE001
             log.exception("tick")
+        try:
+            self.teams.tick(self.on("teams"))
+        except Exception:  # noqa: BLE001
+            log.exception("teams")
         self.root.after(READ_MS, self.tick)
 
     def strike(self, now: datetime) -> None:
@@ -219,8 +224,8 @@ class App:
         return name if name in self.pets else art.DEFAULT
 
     def on(self, name: str) -> bool:
-        """'usage' (when a quota changes), 'chime' (on the hour), 'answers' (of Claude) and 'updates' (new versions); all are
-        on until you turn them off."""
+        """'usage' (when a quota changes), 'chime' (on the hour), 'answers' (of Claude), 'updates' (new versions) and 'teams' (the
+        emoticons in Teams); all are on until you turn them off."""
         return self.settings.get(name, True) is not False
 
     def flip(self, name: str) -> None:
@@ -566,6 +571,7 @@ def run_tray(app: App):
         switch("정각 알림", "chime"),
         switch("Claude 답변 보여 주기", "answers"),
         switch("새 버전 알림", "updates"),
+        switch("Teams 이모티콘 버튼", "teams"),
         pystray.MenuItem("Windows 시작 시 자동 실행", lambda i, it: autostart.set(not autostart.get()),
                          checked=lambda it: autostart.get()),
         pystray.Menu.SEPARATOR,
